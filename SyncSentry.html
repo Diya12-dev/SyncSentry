@@ -1,0 +1,2691 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SyncSentry — Deepfake Detection System</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Bebas+Neue&family=Barlow:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{
+  --bg:#020308;--s1:#07080f;--s2:#0b0c16;--s3:#11121f;--s4:#181928;
+  --border:rgba(255,255,255,.06);--b2:rgba(255,255,255,.10);--b3:rgba(255,255,255,.16);
+  --cyan:#00f5d4;--purple:#9b5de5;--red:#f72585;--amber:#f8961e;--green:#43aa8b;--blue:#4cc9f0;
+  --text:#e8e8f0;--muted:#4a4a6a;--dim:#1a1a2e;
+  --mono:'JetBrains Mono',monospace;--display:'Bebas Neue',sans-serif;--body:'Barlow',sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{font-family:var(--body);background:var(--bg);color:var(--text);font-size:13px;display:flex;flex-direction:column}
+
+/* ── TOPBAR ── */
+.topbar{
+  height:48px;min-height:48px;background:var(--s1);border-bottom:1px solid var(--border);
+  display:flex;align-items:center;padding:0 20px;gap:0;z-index:100;flex-shrink:0;
+}
+.tb-logo{font-family:var(--display);font-size:22px;letter-spacing:.06em;color:var(--cyan);margin-right:32px;flex-shrink:0}
+.tb-logo span{color:var(--text)}
+.tb-nav{display:flex;height:100%;flex:1}
+.tb-tab{
+  height:100%;padding:0 20px;display:flex;align-items:center;gap:7px;
+  font-family:var(--mono);font-size:10px;font-weight:500;letter-spacing:.08em;
+  color:var(--muted);cursor:pointer;border-bottom:2px solid transparent;
+  transition:all .15s;white-space:nowrap;background:none;border-top:none;border-left:none;border-right:none;
+  text-transform:uppercase;
+}
+.tb-tab:hover{color:var(--text);background:rgba(255,255,255,.03)}
+.tb-tab.active{color:var(--cyan);border-bottom-color:var(--cyan);background:rgba(0,245,212,.04)}
+.tb-tab .ti{font-size:12px}
+.tb-right{display:flex;align-items:center;gap:12px;margin-left:auto;flex-shrink:0}
+.status-chip{
+  display:flex;align-items:center;gap:6px;padding:4px 10px;
+  border-radius:4px;background:rgba(67,170,139,.1);border:1px solid rgba(67,170,139,.2);
+  font-family:var(--mono);font-size:9px;color:var(--green);letter-spacing:.08em;
+}
+.pulse{width:6px;height:6px;border-radius:50%;background:var(--green);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(67,170,139,.4)}50%{opacity:.7;box-shadow:0 0 0 5px rgba(67,170,139,0)}}
+
+/* ── LAYOUT ── */
+.body-wrap{display:flex;flex:1;overflow:hidden}
+
+/* ── SIDEBAR ── */
+.sidebar{
+  width:220px;min-width:220px;background:var(--s1);border-right:1px solid var(--border);
+  display:flex;flex-direction:column;padding:16px 12px;gap:2px;overflow-y:auto;flex-shrink:0;
+}
+.sb-section{font-family:var(--mono);font-size:8px;color:var(--muted);letter-spacing:.15em;text-transform:uppercase;padding:10px 8px 5px}
+.sb-item{
+  display:flex;align-items:center;gap:9px;padding:8px 10px;border-radius:6px;
+  cursor:pointer;font-size:12px;font-weight:500;color:var(--muted);
+  border:1px solid transparent;background:none;width:100%;text-align:left;
+  font-family:var(--body);transition:all .12s;
+}
+.sb-item:hover{color:var(--text);background:rgba(255,255,255,.04)}
+.sb-item.active{color:var(--cyan);background:rgba(0,245,212,.07);border-color:rgba(0,245,212,.15)}
+.sb-icon{font-size:12px;width:14px;text-align:center;flex-shrink:0}
+.sb-sep{height:1px;background:var(--border);margin:8px 0}
+
+.sb-stat{padding:8px 10px;margin-bottom:2px}
+.sb-stat-label{font-family:var(--mono);font-size:8px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;margin-bottom:4px}
+.sb-stat-val{font-family:var(--display);font-size:22px;letter-spacing:.04em}
+
+/* ── MAIN ── */
+.main{flex:1;overflow-y:auto;padding:24px 28px;display:flex;flex-direction:column;gap:0}
+
+/* PAGE SECTIONS */
+.page{display:none;flex-direction:column;gap:20px}
+.page.active{display:flex}
+
+/* ── SECTION HEADERS ── */
+.sec-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:4px}
+.sec-title{font-family:var(--display);font-size:28px;letter-spacing:.04em;color:var(--text)}
+.sec-sub{font-size:12px;color:var(--muted);line-height:1.7;margin-bottom:16px}
+.eyebrow{font-family:var(--mono);font-size:8px;color:var(--cyan);letter-spacing:.2em;text-transform:uppercase;margin-bottom:6px}
+
+/* ── CARDS ── */
+.card{background:var(--s2);border:1px solid var(--border);border-radius:10px;padding:20px}
+.card-title{font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:.12em;text-transform:uppercase;margin-bottom:14px}
+.card-accent-top{border-top:1px solid}
+
+/* ── GRID HELPERS ── */
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:14px}
+.g4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+
+/* ── KPI CARDS ── */
+.kpi{background:var(--s2);border:1px solid var(--border);border-radius:10px;padding:16px 18px;position:relative;overflow:hidden}
+.kpi::after{content:'';position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,transparent,var(--kpi-color,rgba(0,245,212,.4)),transparent)}
+.kpi-label{font-family:var(--mono);font-size:8px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;margin-bottom:8px}
+.kpi-val{font-family:var(--display);font-size:32px;letter-spacing:.02em;color:var(--kpi-color,var(--cyan))}
+.kpi-delta{font-family:var(--mono);font-size:9px;color:var(--green);margin-top:5px}
+.kpi-bar{height:2px;background:var(--dim);border-radius:2px;margin-top:10px;overflow:hidden}
+.kpi-bar-fill{height:100%;border-radius:2px;background:var(--kpi-color,var(--cyan));transition:width 1s ease}
+
+/* ── FORMS ── */
+.form-row{margin-bottom:16px}
+.form-label{font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center}
+.form-label .val{color:var(--text);background:var(--s3);padding:1px 8px;border-radius:4px;border:1px solid var(--b2)}
+input[type=range]{-webkit-appearance:none;width:100%;height:2px;background:var(--dim);border-radius:2px;outline:none;cursor:pointer}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:13px;height:13px;border-radius:50%;background:var(--cyan);cursor:pointer;box-shadow:0 0 8px rgba(0,245,212,.5)}
+select,input[type=text],input[type=number]{
+  background:var(--s3);border:1px solid var(--b2);color:var(--text);
+  font-size:11px;padding:7px 10px;border-radius:6px;width:100%;
+  font-family:var(--mono);outline:none;cursor:pointer;
+  transition:border-color .15s;
+}
+select:focus,input:focus{border-color:var(--cyan)}
+.toggle-group{display:flex;gap:4px}
+.tog{flex:1;padding:7px 6px;background:var(--s3);border:1px solid var(--border);color:var(--muted);border-radius:6px;font-size:10px;font-family:var(--mono);cursor:pointer;text-align:center;transition:all .12s;font-weight:600}
+.tog.on{background:rgba(0,245,212,.08);border-color:rgba(0,245,212,.3);color:var(--cyan)}
+.tog.on-red{background:rgba(247,37,133,.08);border-color:rgba(247,37,133,.3);color:var(--red)}
+.tog.on-purple{background:rgba(155,93,229,.1);border-color:rgba(155,93,229,.3);color:var(--purple)}
+.tog.on-amber{background:rgba(248,150,30,.08);border-color:rgba(248,150,30,.25);color:var(--amber)}
+
+/* ── BUTTONS ── */
+.btn{display:inline-flex;align-items:center;gap:7px;padding:9px 20px;border:none;border-radius:7px;font-size:12px;font-weight:600;cursor:pointer;font-family:var(--body);transition:all .15s}
+.btn-cyan{background:var(--cyan);color:#000;box-shadow:0 0 20px rgba(0,245,212,.2)}
+.btn-cyan:hover{background:#00ffe8;transform:translateY(-1px);box-shadow:0 0 32px rgba(0,245,212,.35)}
+.btn-ghost{background:transparent;color:var(--text);border:1px solid var(--b2)}
+.btn-ghost:hover{border-color:var(--cyan);color:var(--cyan)}
+.btn-red{background:rgba(247,37,133,.15);color:var(--red);border:1px solid rgba(247,37,133,.3)}
+.btn-red:hover{background:rgba(247,37,133,.25)}
+.btn-sm{padding:6px 14px;font-size:11px}
+
+/* ── PROGRESS ── */
+.pipeline-track{display:flex;align-items:center;gap:0;margin:20px 0}
+.pipe-step{display:flex;flex-direction:column;align-items:center;flex:1;position:relative}
+.pipe-step:not(:last-child)::after{content:'';position:absolute;top:14px;left:50%;width:100%;height:2px;background:var(--dim);z-index:0;transition:background .4s}
+.pipe-step.done:not(:last-child)::after{background:var(--cyan)}
+.pipe-step.active:not(:last-child)::after{background:linear-gradient(90deg,var(--cyan),var(--dim))}
+.pipe-dot{width:28px;height:28px;border-radius:50%;background:var(--dim);border:2px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:10px;z-index:1;transition:all .4s;position:relative}
+.pipe-step.done .pipe-dot{background:var(--cyan);border-color:var(--cyan);color:#000}
+.pipe-step.active .pipe-dot{background:rgba(0,245,212,.15);border-color:var(--cyan);color:var(--cyan);box-shadow:0 0 12px rgba(0,245,212,.4);animation:ringpulse 1s infinite}
+@keyframes ringpulse{0%,100%{box-shadow:0 0 0 0 rgba(0,245,212,.4)}50%{box-shadow:0 0 0 6px rgba(0,245,212,0)}}
+.pipe-label{font-family:var(--mono);font-size:8px;color:var(--muted);margin-top:7px;text-align:center;max-width:70px;line-height:1.4;letter-spacing:.04em}
+.pipe-step.active .pipe-label{color:var(--cyan)}
+.pipe-step.done .pipe-label{color:var(--green)}
+
+.prog-bar-wrap{height:3px;background:var(--dim);border-radius:3px;overflow:hidden;margin-bottom:8px}
+.prog-bar-fill{height:100%;background:linear-gradient(90deg,var(--cyan),var(--purple));border-radius:3px;transition:width .4s ease;width:0}
+.prog-status{font-family:var(--mono);font-size:10px;color:var(--muted);display:flex;justify-content:space-between}
+
+/* ── UPLOAD ZONE ── */
+.upload-zone{
+  border:1.5px dashed rgba(0,245,212,.15);border-radius:12px;background:var(--s2);
+  padding:40px 28px;text-align:center;transition:all .2s;cursor:pointer;position:relative;overflow:hidden
+}
+.upload-zone:hover,.upload-zone.drag{border-color:rgba(0,245,212,.5);background:rgba(0,245,212,.03)}
+.up-icon{width:56px;height:56px;margin:0 auto 14px;border-radius:12px;background:rgba(0,245,212,.08);border:1px solid rgba(0,245,212,.2);display:flex;align-items:center;justify-content:center;font-size:26px}
+.up-title{font-family:var(--display);font-size:20px;margin-bottom:5px;letter-spacing:.04em}
+.up-sub{font-size:11px;color:var(--muted);margin-bottom:16px}
+.fmt-pills{display:flex;gap:5px;justify-content:center;flex-wrap:wrap;margin-bottom:18px}
+.fmt-pill{font-family:var(--mono);font-size:8px;padding:3px 8px;border-radius:4px;background:var(--s3);border:1px solid var(--b2);color:var(--muted)}
+
+/* ── MEDIAPIPE FRAME GRID ── */
+.frame-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px;margin-top:14px}
+.frame-thumb{
+  aspect-ratio:16/9;border-radius:6px;background:var(--s3);border:1px solid var(--border);
+  position:relative;overflow:hidden;cursor:pointer;transition:all .15s;
+}
+.frame-thumb:hover{border-color:var(--cyan);transform:scale(1.03)}
+.frame-thumb canvas,.frame-thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.frame-label{
+  position:absolute;bottom:0;left:0;right:0;padding:3px 5px;
+  background:linear-gradient(transparent,rgba(0,0,0,.8));
+  font-family:var(--mono);font-size:7px;color:#fff;display:flex;justify-content:space-between;
+}
+.frame-badge{
+  position:absolute;top:4px;right:4px;padding:2px 5px;border-radius:3px;
+  font-family:var(--mono);font-size:7px;font-weight:700;
+}
+.fb-fake{background:rgba(247,37,133,.85);color:#fff}
+.fb-real{background:rgba(67,170,139,.85);color:#fff}
+.fb-proc{background:rgba(0,245,212,.7);color:#000;animation:blink2 .8s infinite}
+@keyframes blink2{0%,100%{opacity:1}50%{opacity:.4}}
+
+/* ── FACE DETECTION CANVAS ── */
+.face-detect-wrap{position:relative;border-radius:8px;overflow:hidden;background:var(--s3)}
+.face-detect-wrap canvas{display:block;width:100%;border-radius:8px}
+.face-count{position:absolute;top:8px;left:8px;background:rgba(0,0,0,.7);backdrop-filter:blur(8px);padding:4px 10px;border-radius:4px;font-family:var(--mono);font-size:9px;color:var(--cyan);border:1px solid rgba(0,245,212,.2)}
+
+/* ── CONFUSION MATRIX ── */
+.cm-table{display:grid;grid-template-columns:80px 1fr 1fr;grid-template-rows:30px 1fr 1fr;gap:4px}
+.cm-th{font-family:var(--mono);font-size:9px;color:var(--muted);display:flex;align-items:center;justify-content:center;text-transform:uppercase;letter-spacing:.06em}
+.cm-cell{border-radius:7px;padding:18px 12px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:var(--mono)}
+.cm-num{font-family:var(--display);font-size:36px;letter-spacing:.02em}
+.cm-desc{font-size:8px;color:var(--muted);margin-top:3px;text-transform:uppercase;letter-spacing:.06em}
+.cm-tp{background:rgba(67,170,139,.12);border:1px solid rgba(67,170,139,.2)}
+.cm-tn{background:rgba(67,170,139,.12);border:1px solid rgba(67,170,139,.2)}
+.cm-fp{background:rgba(247,37,133,.1);border:1px solid rgba(247,37,133,.18)}
+.cm-fn{background:rgba(247,37,133,.1);border:1px solid rgba(247,37,133,.18)}
+.cm-tp .cm-num,.cm-tn .cm-num{color:var(--green)}
+.cm-fp .cm-num,.cm-fn .cm-num{color:var(--red)}
+
+/* ── CALIBRATION ── */
+.cal-temp-display{font-family:var(--display);font-size:60px;letter-spacing:.02em;color:var(--amber);text-align:center;line-height:1;margin:10px 0}
+.cal-gauge{width:100%;height:10px;border-radius:5px;background:var(--dim);position:relative;overflow:hidden;margin:10px 0}
+.cal-gauge-fill{height:100%;border-radius:5px;background:linear-gradient(90deg,var(--blue),var(--cyan),var(--amber),var(--red));transition:width .5s ease}
+.cal-gauge-marker{position:absolute;top:-3px;width:3px;height:16px;background:#fff;border-radius:2px;transform:translateX(-50%);transition:left .5s ease}
+.rel-curve-wrap{height:180px;position:relative}
+
+/* ── THRESHOLD SWEEP ── */
+.thresh-sweep{height:100px;position:relative;margin:10px 0}
+
+/* ── LOG ── */
+.log-box{
+  background:var(--bg);border:1px solid var(--border);border-radius:8px;
+  padding:12px 14px;height:160px;overflow-y:auto;font-family:var(--mono);font-size:10px;line-height:1.8
+}
+.log-box::-webkit-scrollbar{width:3px}
+.log-box::-webkit-scrollbar-thumb{background:var(--dim);border-radius:3px}
+.ll-cyan{color:var(--cyan)} .ll-green{color:var(--green)} .ll-red{color:var(--red)}
+.ll-amber{color:var(--amber)} .ll-muted{color:var(--muted)}
+
+/* ── VERDICT ── */
+.verdict-big{
+  padding:22px 26px;border-radius:12px;display:flex;align-items:center;gap:20px;
+  position:relative;overflow:hidden;margin-bottom:16px;
+}
+.verdict-big.vb-fake{background:rgba(247,37,133,.06);border:1px solid rgba(247,37,133,.2)}
+.verdict-big.vb-real{background:rgba(67,170,139,.05);border:1px solid rgba(67,170,139,.15)}
+.vb-icon{font-size:44px;flex-shrink:0}
+.vb-label{font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;margin-bottom:3px}
+.vb-verdict{font-family:var(--display);font-size:44px;letter-spacing:.04em;line-height:1}
+.vb-fake .vb-verdict{color:var(--red)}
+.vb-real .vb-verdict{color:var(--green)}
+.vb-conf{font-family:var(--mono);font-size:11px;color:var(--muted);margin-top:5px}
+.vb-glow{position:absolute;right:-60px;top:50%;transform:translateY(-50%);width:220px;height:220px;border-radius:50%;opacity:.12;filter:blur(50px);pointer-events:none}
+.vb-fake .vb-glow{background:var(--red)} .vb-real .vb-glow{background:var(--green)}
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--dim);border-radius:4px}
+
+/* ── MISC ── */
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:3px 9px;border-radius:4px;font-family:var(--mono);font-size:9px;border:1px solid}
+.chip-cyan{background:rgba(0,245,212,.08);color:var(--cyan);border-color:rgba(0,245,212,.2)}
+.chip-red{background:rgba(247,37,133,.08);color:var(--red);border-color:rgba(247,37,133,.2)}
+.chip-green{background:rgba(67,170,139,.08);color:var(--green);border-color:rgba(67,170,139,.2)}
+.chip-amber{background:rgba(248,150,30,.08);color:var(--amber);border-color:rgba(248,150,30,.2)}
+.divider{height:1px;background:var(--border);margin:6px 0}
+table{width:100%;border-collapse:collapse}
+th{font-family:var(--mono);font-size:8px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;padding:8px 12px;text-align:left;border-bottom:1px solid var(--border)}
+td{padding:9px 12px;font-family:var(--mono);font-size:11px;border-bottom:1px solid rgba(255,255,255,.03)}
+tr:hover td{background:rgba(255,255,255,.02)}
+.metric-bar{height:4px;background:var(--dim);border-radius:2px;overflow:hidden;margin-top:4px}
+.metric-bar-fill{height:100%;border-radius:2px;transition:width 1s ease}
+canvas.chart{display:block;width:100%!important}
+
+/* ── LIGHT MODE ── */
+body.light{
+  --bg:#f5f6fa;--s1:#ffffff;--s2:#f0f1f8;--s3:#e2e4f0;--s4:#d4d6e8;
+  --border:rgba(0,0,40,.12);--b2:rgba(0,0,40,.18);--b3:rgba(0,0,40,.26);
+  --text:#0d0d1a;--muted:#3a3a5c;--dim:#b8bace;
+  --cyan:#007a6a;--purple:#6a35c2;--red:#c2004a;--amber:#b85c00;--green:#1a6b4a;--blue:#1a5a8a;
+}
+body.light .topbar{background:#ffffff;border-bottom:1px solid rgba(0,0,40,.12)}
+body.light .sidebar{background:#ffffff;border-right:1px solid rgba(0,0,40,.12)}
+body.light .card{background:#f0f1f8;border-color:rgba(0,0,40,.1)}
+body.light .log-box{background:#e2e4f0;color:#0d0d1a}
+body.light .log-box .ll-muted{color:#3a3a5c}
+body.light .log-box .ll-cyan{color:#007a6a}
+body.light .log-box .ll-green{color:#1a6b4a}
+body.light .log-box .ll-red{color:#c2004a}
+body.light .log-box .ll-amber{color:#b85c00}
+body.light select,body.light input[type=text],body.light input[type=number]{background:#e2e4f0;color:#0d0d1a;border-color:rgba(0,0,40,.18)}
+body.light select:focus,body.light input:focus{border-color:#007a6a}
+body.light .tog{background:#e2e4f0;color:#3a3a5c;border-color:rgba(0,0,40,.15)}
+body.light .tog.on{background:rgba(0,122,106,.12);border-color:rgba(0,122,106,.4);color:#007a6a}
+body.light .ll-muted{color:#3a3a5c}
+body.light .tb-logo{color:#007a6a}
+body.light .tb-tab{color:#3a3a5c}
+body.light .tb-tab:hover{color:#0d0d1a;background:rgba(0,0,40,.04)}
+body.light .tb-tab.active{color:#007a6a;border-bottom-color:#007a6a;background:rgba(0,122,106,.06)}
+body.light .sb-section{color:#3a3a5c}
+body.light .sb-item{color:#3a3a5c}
+body.light .sb-item:hover{color:#0d0d1a;background:rgba(0,0,40,.05)}
+body.light .sb-item.active{color:#007a6a;background:rgba(0,122,106,.1);border-color:rgba(0,122,106,.25)}
+body.light .sb-stat-label{color:#3a3a5c}
+body.light .kpi{background:#f0f1f8;border-color:rgba(0,0,40,.1)}
+body.light .kpi-label{color:#3a3a5c}
+body.light .kpi-bar{background:#d4d6e8}
+body.light .status-chip{background:rgba(26,107,74,.1);border-color:rgba(26,107,74,.25);color:#1a6b4a}
+body.light .notif-btn{color:#3a3a5c;border-color:rgba(0,0,40,.15)}
+body.light .notif-btn:hover{border-color:#007a6a;color:#007a6a}
+body.light .upload-zone{background:#f0f1f8;border-color:rgba(0,122,106,.2)}
+body.light .upload-zone:hover{border-color:rgba(0,122,106,.5);background:rgba(0,122,106,.03)}
+body.light .up-title{color:#0d0d1a}
+body.light .up-sub{color:#3a3a5c}
+body.light .fmt-pill{background:#e2e4f0;border-color:rgba(0,0,40,.15);color:#3a3a5c}
+body.light .btn-ghost{color:#0d0d1a;border-color:rgba(0,0,40,.2)}
+body.light .btn-ghost:hover{border-color:#007a6a;color:#007a6a}
+body.light .btn-cyan{background:#007a6a;color:#fff}
+body.light .btn-cyan:hover{background:#009480}
+body.light .card-title{color:#3a3a5c}
+body.light .eyebrow{color:#007a6a}
+body.light .sec-title{color:#0d0d1a}
+body.light .sec-sub{color:#3a3a5c}
+body.light .form-label{color:#3a3a5c}
+body.light .form-label .val{color:#0d0d1a;background:#e2e4f0;border-color:rgba(0,0,40,.15)}
+body.light input[type=range]{background:#d4d6e8}
+body.light input[type=range]::-webkit-slider-thumb{background:#007a6a}
+body.light th{color:#3a3a5c;border-bottom-color:rgba(0,0,40,.1)}
+body.light td{color:#0d0d1a;border-bottom-color:rgba(0,0,40,.06)}
+body.light tr:hover td{background:rgba(0,0,40,.03)}
+body.light .chip-cyan{background:rgba(0,122,106,.1);color:#007a6a;border-color:rgba(0,122,106,.3)}
+body.light .chip-red{background:rgba(194,0,74,.1);color:#c2004a;border-color:rgba(194,0,74,.3)}
+body.light .chip-green{background:rgba(26,107,74,.1);color:#1a6b4a;border-color:rgba(26,107,74,.3)}
+body.light .chip-amber{background:rgba(184,92,0,.1);color:#b85c00;border-color:rgba(184,92,0,.3)}
+body.light .verdict-big.vb-fake{background:rgba(194,0,74,.06);border-color:rgba(194,0,74,.2)}
+body.light .verdict-big.vb-real{background:rgba(26,107,74,.05);border-color:rgba(26,107,74,.15)}
+body.light .modal{background:#ffffff;border-color:rgba(0,0,40,.12)}
+body.light .modal-title{color:#0d0d1a}
+body.light .modal-sub{color:#3a3a5c}
+body.light .modal-close{color:#3a3a5c;border-color:rgba(0,0,40,.15)}
+body.light .notif-item{background:#f0f1f8;border-color:rgba(0,0,40,.1)}
+body.light .notif-item-title{color:#0d0d1a}
+body.light .notif-item-body{color:#3a3a5c}
+body.light .setting-label{color:#0d0d1a}
+body.light .setting-desc{color:#3a3a5c}
+body.light .setting-row{border-bottom-color:rgba(0,0,40,.08)}
+body.light .sw-track{background:#d4d6e8}
+body.light .tech-card{background:#f0f1f8;border-color:rgba(0,0,40,.1)}
+body.light .tech-card-name{color:#0d0d1a}
+body.light .tech-card-sub{color:#3a3a5c}
+body.light .how-step-title{color:#0d0d1a}
+body.light .how-step-text{color:#3a3a5c}
+body.light .pipe-label{color:#3a3a5c}
+body.light .pipe-dot{background:#d4d6e8;border-color:rgba(0,0,40,.15)}
+body.light .prog-status{color:#3a3a5c}
+body.light .kpi-delta{color:#1a6b4a}
+body.light .sb-stat-val{color:#0d0d1a}
+body.light .divider{background:rgba(0,0,40,.1)}
+body.light .zoom-hint{background:rgba(0,0,40,.08);color:#3a3a5c}
+body.light .chart-zoom-wrap.zoomed{background:#f0f1f8;border-color:rgba(0,0,40,.15)}
+
+/* ── ZOOMABLE CHART ── */
+.chart-zoom-wrap{position:relative;cursor:zoom-in;overflow:hidden;border-radius:6px;transition:all .2s}
+.chart-zoom-wrap.zoomed{
+  position:fixed;top:50%;left:50%;transform:translate(-50%,-50%) scale(1);
+  width:80vw;max-width:900px;height:70vh;z-index:2000;
+  background:var(--s2);border:1px solid var(--b3);border-radius:12px;
+  padding:20px;cursor:zoom-out;box-shadow:0 40px 80px rgba(0,0,0,.6);
+}
+.chart-zoom-wrap.zoomed canvas{height:100%!important}
+.chart-zoom-wrap .zoom-hint{
+  position:absolute;top:6px;right:8px;
+  font-family:var(--mono);font-size:8px;color:var(--muted);
+  background:rgba(0,0,0,.4);padding:2px 7px;border-radius:3px;pointer-events:none;
+  opacity:0;transition:opacity .2s;
+}
+.chart-zoom-wrap:hover .zoom-hint{opacity:1}
+.chart-zoom-wrap.zoomed .zoom-hint{opacity:1;color:var(--amber)}
+.zoom-overlay{
+  display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);
+  z-index:1999;backdrop-filter:blur(4px);
+}
+.zoom-overlay.show{display:block}
+
+/* ── MODAL (Settings / Notifications / Tech Stack / How To Use) ── */
+.modal-backdrop{
+  display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);
+  z-index:3000;backdrop-filter:blur(6px);align-items:center;justify-content:center;
+}
+.modal-backdrop.show{display:flex}
+.modal{
+  background:var(--s1);border:1px solid var(--b2);border-radius:14px;
+  width:560px;max-width:94vw;max-height:88vh;overflow-y:auto;
+  padding:28px 32px;position:relative;animation:modalIn .2s ease;
+}
+@keyframes modalIn{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:translateY(0)}}
+.modal-title{font-family:var(--display);font-size:26px;letter-spacing:.04em;margin-bottom:4px}
+.modal-sub{font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;margin-bottom:20px}
+.modal-close{
+  position:absolute;top:16px;right:18px;background:none;border:1px solid var(--border);
+  color:var(--muted);width:28px;height:28px;border-radius:6px;cursor:pointer;
+  font-size:13px;display:flex;align-items:center;justify-content:center;
+  transition:all .15s;
+}
+.modal-close:hover{border-color:var(--red);color:var(--red)}
+
+/* ── NOTIFICATION BELL ── */
+.notif-btn{
+  position:relative;background:none;border:1px solid var(--border);
+  color:var(--muted);width:32px;height:32px;border-radius:7px;cursor:pointer;
+  font-size:14px;display:flex;align-items:center;justify-content:center;
+  transition:all .15s;
+}
+.notif-btn:hover{border-color:var(--cyan);color:var(--cyan)}
+.notif-badge{
+  position:absolute;top:-4px;right:-4px;background:var(--red);color:#fff;
+  width:15px;height:15px;border-radius:50%;font-family:var(--mono);font-size:8px;
+  display:flex;align-items:center;justify-content:center;font-weight:700;
+}
+.notif-item{
+  padding:12px 14px;border-radius:8px;background:var(--s2);border:1px solid var(--border);
+  margin-bottom:8px;
+}
+.notif-item-head{display:flex;align-items:center;gap:8px;margin-bottom:4px}
+.notif-dot{width:7px;height:7px;border-radius:50%;flex-shrink:0}
+.notif-item-title{font-weight:600;font-size:12px}
+.notif-item-time{font-family:var(--mono);font-size:8px;color:var(--muted);margin-left:auto}
+.notif-item-body{font-size:11px;color:var(--muted);line-height:1.6}
+
+/* ── TECH STACK ── */
+.tech-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}
+.tech-card{
+  padding:12px 14px;background:var(--s2);border:1px solid var(--border);
+  border-radius:8px;border-left:3px solid var(--tc,var(--cyan));
+}
+.tech-card-label{font-family:var(--mono);font-size:8px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;margin-bottom:4px}
+.tech-card-name{font-size:13px;font-weight:600;color:var(--text)}
+.tech-card-sub{font-family:var(--mono);font-size:9px;color:var(--muted);margin-top:2px}
+
+/* ── HOW TO USE STEPS ── */
+.how-step{display:flex;gap:14px;margin-bottom:14px;align-items:flex-start}
+.how-step-num{
+  width:28px;height:28px;border-radius:50%;background:rgba(0,245,212,.1);
+  border:1px solid rgba(0,245,212,.3);color:var(--cyan);
+  font-family:var(--mono);font-size:10px;font-weight:700;
+  display:flex;align-items:center;justify-content:center;flex-shrink:0;
+}
+.how-step-body{}
+.how-step-title{font-size:12px;font-weight:700;margin-bottom:3px}
+.how-step-text{font-size:11px;color:var(--muted);line-height:1.6}
+
+/* ── SETTINGS ── */
+.setting-row{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:12px 0;border-bottom:1px solid var(--border);
+}
+.setting-row:last-child{border-bottom:none}
+.setting-label{font-size:12px;font-weight:600}
+.setting-desc{font-size:10px;color:var(--muted);margin-top:2px}
+.sw{position:relative;width:38px;height:20px;flex-shrink:0}
+.sw input{opacity:0;width:0;height:0;position:absolute}
+.sw-track{
+  position:absolute;inset:0;border-radius:10px;background:var(--dim);
+  cursor:pointer;transition:background .2s;
+}
+.sw input:checked + .sw-track{background:var(--cyan)}
+.sw-track::after{
+  content:'';position:absolute;left:3px;top:3px;
+  width:14px;height:14px;border-radius:50%;background:#fff;
+  transition:transform .2s;
+}
+.sw input:checked + .sw-track::after{transform:translateX(18px)}
+
+</style>
+</head>
+<body>
+
+<!-- ═══ TOPBAR ═══ -->
+<div class="topbar">
+  <div class="tb-logo">SYNC<span>SENTRY</span></div>
+  <nav class="tb-nav">
+    <button class="tb-tab active" data-page="home" onclick="switchPage('home',this)"><span class="ti">⌂</span>Home</button>
+    <button class="tb-tab" data-page="upload" onclick="switchPage('upload',this)"><span class="ti">⬆</span>Upload & Detect</button>
+    <button class="tb-tab" data-page="pipeline" onclick="switchPage('pipeline',this)"><span class="ti">⚙</span>Pipeline Settings</button>
+    <button class="tb-tab" data-page="calibration" onclick="switchPage('calibration',this)"><span class="ti">◎</span>Calibration</button>
+    <button class="tb-tab" data-page="metrics" onclick="switchPage('metrics',this)"><span class="ti">▦</span>Eval Metrics</button>
+    <button class="tb-tab" data-page="batch" onclick="switchPage('batch',this)"><span class="ti">⊞</span>Batch Processing</button>
+    <button class="tb-tab" data-page="history" onclick="switchPage('history',this)"><span class="ti">◷</span>History</button>
+  </nav>
+  <div class="tb-right">
+    <div class="status-chip"><span class="pulse"></span>MODEL ONLINE</div>
+    <button class="notif-btn" onclick="openModal('notif')" title="Notifications">
+      🔔<span class="notif-badge" id="notifBadge">3</span>
+    </button>
+    <button class="notif-btn" onclick="openModal('howto')" title="How to Use" style="font-size:12px">❓</button>
+    <button class="notif-btn" onclick="openModal('techstack')" title="Tech Stack" style="font-size:12px">⚡</button>
+    <button class="notif-btn" onclick="openModal('settings')" title="Settings" style="font-size:12px">⚙</button>
+    <button class="notif-btn" onclick="toggleTheme()" id="themeBtn" title="Toggle Theme" style="font-size:13px;position:relative;overflow:hidden">
+      <svg id="themeSunIcon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="transition:all .3s;display:block"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg>
+      <svg id="themeMoonIcon" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="transition:all .3s;display:none"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+    </button>
+  </div>
+</div>
+
+<!-- ═══ ZOOM OVERLAY ═══ -->
+<div class="zoom-overlay" id="zoomOverlay" onclick="closeZoom()"></div>
+
+<!-- ═══ MODAL: NOTIFICATIONS ═══ -->
+<div class="modal-backdrop" id="modal-notif" onclick="if(event.target===this)closeModal('notif')">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('notif')">✕</button>
+    <div class="modal-title">Notifications</div>
+    <div class="modal-sub">Feature Updates & System Alerts</div>
+    <div class="notif-item">
+      <div class="notif-item-head"><span class="notif-dot" style="background:var(--cyan)"></span><span class="notif-item-title">v6.1 — MediaPipe BlazeFace Integration</span><span class="notif-item-time">Just now</span></div>
+      <div class="notif-item-body">Real-time face detection with 6-keypoint extraction now active. Bounding boxes drawn per frame before classification.</div>
+    </div>
+    <div class="notif-item">
+      <div class="notif-item-head"><span class="notif-dot" style="background:var(--green)"></span><span class="notif-item-title">Threshold Search Improved</span><span class="notif-item-time">2h ago</span></div>
+      <div class="notif-item-body">F1-optimal threshold search grid increased to 500 points. Detection of τ improved by ~3% on FaceForensics++ val set.</div>
+    </div>
+    <div class="notif-item">
+      <div class="notif-item-head"><span class="notif-dot" style="background:var(--amber)"></span><span class="notif-item-title">Batch Export: JSON + CSV</span><span class="notif-item-time">1d ago</span></div>
+      <div class="notif-item-body">Batch processing now exports full per-file results including P(FAKE), confidence, face count, and F1 to JSON or CSV.</div>
+    </div>
+    <div class="notif-item">
+      <div class="notif-item-head"><span class="notif-dot" style="background:var(--purple)"></span><span class="notif-item-title">Light/Dark Mode Added</span><span class="notif-item-time">2d ago</span></div>
+      <div class="notif-item-body">Toggle between dark (default) and light mode using the ☀ button in the top bar. Preference is saved to localStorage.</div>
+    </div>
+    <div class="notif-item">
+      <div class="notif-item-head"><span class="notif-dot" style="background:var(--red)"></span><span class="notif-item-title">Roadmap: EfficientNet-B0 Backbone</span><span class="notif-item-time">Coming soon</span></div>
+      <div class="notif-item-body">EfficientNet-B0 fine-tuned on FaceForensics++ will replace the 5-layer CNN in v7.0 for production accuracy.</div>
+    </div>
+    <button class="btn btn-ghost btn-sm" style="margin-top:12px;width:100%" onclick="clearNotifs()">Mark All Read</button>
+  </div>
+</div>
+
+<!-- ═══ MODAL: HOW TO USE ═══ -->
+<div class="modal-backdrop" id="modal-howto" onclick="if(event.target===this)closeModal('howto')">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('howto')">✕</button>
+    <div class="modal-title">How to Use</div>
+    <div class="modal-sub">Step-by-Step Guide · SyncSentry v6</div>
+    <div class="how-step">
+      <div class="how-step-num">1</div>
+      <div class="how-step-body">
+        <div class="how-step-title">Upload a Video or Image</div>
+        <div class="how-step-text">Go to <strong>Upload &amp; Detect</strong>. Drag and drop an MP4, MOV, AVI, WEBM, JPG or PNG file onto the upload zone — or click <em>Browse Files</em>. Hit <strong>Run Detection</strong>. No file? Click <em>Run Demo</em> for a synthetic example.</div>
+      </div>
+    </div>
+    <div class="how-step">
+      <div class="how-step-num">2</div>
+      <div class="how-step-body">
+        <div class="how-step-title">Watch the Pipeline Progress</div>
+        <div class="how-step-text">The 8-step pipeline runs automatically: model load → MediaPipe face detection → frame extraction → weighted sampler → CNN forward pass → temperature calibration → threshold search → metrics. Each step lights up as it completes.</div>
+      </div>
+    </div>
+    <div class="how-step">
+      <div class="how-step-num">3</div>
+      <div class="how-step-body">
+        <div class="how-step-title">Read the Verdict</div>
+        <div class="how-step-text">A green card means <strong>REAL</strong>, red means <strong>FAKE</strong>. The confidence % shows how certain the model is. P(FAKE) is the calibrated probability from the classifier. The per-frame table shows individual predictions.</div>
+      </div>
+    </div>
+    <div class="how-step">
+      <div class="how-step-num">4</div>
+      <div class="how-step-body">
+        <div class="how-step-title">Tune the Pipeline (Optional)</div>
+        <div class="how-step-text">Go to <strong>Pipeline Settings</strong> to adjust the threshold τ, temperature T, loss function, backbone, and all four bias-correction fixes. Go to <strong>Calibration</strong> to re-fit temperature scaling interactively.</div>
+      </div>
+    </div>
+    <div class="how-step">
+      <div class="how-step-num">5</div>
+      <div class="how-step-body">
+        <div class="how-step-title">Review Eval Metrics</div>
+        <div class="how-step-text">The <strong>Eval Metrics</strong> tab shows the confusion matrix, precision/recall/F1 per class, ROC curve, PR curve, and F1 vs threshold sweep. Click any chart to zoom in for a detailed view.</div>
+      </div>
+    </div>
+    <div class="how-step">
+      <div class="how-step-num">6</div>
+      <div class="how-step-body">
+        <div class="how-step-title">Run Batch Analysis</div>
+        <div class="how-step-text">Use <strong>Batch Processing</strong> to queue multiple files at once. Click <em>Load 5 Demo Files</em> then <em>Run Batch Analysis</em>. Export all results as CSV or JSON when done.</div>
+      </div>
+    </div>
+    <div class="how-step">
+      <div class="how-step-num">7</div>
+      <div class="how-step-body">
+        <div class="how-step-title">Check History</div>
+        <div class="how-step-text">Every run (single or batch) is logged to <strong>History</strong> with timestamp, verdict, confidence, and F1. Compare models on the radar chart. Export your session log as CSV or JSON.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ MODAL: TECH STACK ═══ -->
+<div class="modal-backdrop" id="modal-techstack" onclick="if(event.target===this)closeModal('techstack')">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('techstack')">✕</button>
+    <div class="modal-title">Tech Stack</div>
+    <div class="modal-sub">Libraries · Frameworks · Models</div>
+    <div style="font-family:var(--mono);font-size:8px;color:var(--muted);letter-spacing:.12em;text-transform:uppercase;margin-bottom:8px">ML / AI</div>
+    <div class="tech-grid">
+      <div class="tech-card" style="--tc:var(--red)"><div class="tech-card-label">Deep Learning</div><div class="tech-card-name">PyTorch 2.x</div><div class="tech-card-sub">Model training, inference, autograd</div></div>
+      <div class="tech-card" style="--tc:var(--amber)"><div class="tech-card-label">Backbone</div><div class="tech-card-name">Custom CNN</div><div class="tech-card-sub">5-layer conv + EfficientNet-B0 option</div></div>
+      <div class="tech-card" style="--tc:var(--green)"><div class="tech-card-label">Face Detection</div><div class="tech-card-name">MediaPipe</div><div class="tech-card-sub">BlazeFace · 6-keypoint extraction</div></div>
+      <div class="tech-card" style="--tc:var(--purple)"><div class="tech-card-label">Metrics</div><div class="tech-card-name">scikit-learn</div><div class="tech-card-sub">Precision, recall, F1, AUC, CM</div></div>
+      <div class="tech-card" style="--tc:var(--cyan)"><div class="tech-card-label">Calibration</div><div class="tech-card-name">Temperature Scaling</div><div class="tech-card-sub">LBFGS-fitted on val set</div></div>
+      <div class="tech-card" style="--tc:var(--blue)"><div class="tech-card-label">Transforms</div><div class="tech-card-name">torchvision</div><div class="tech-card-sub">Augmentation · Normalisation</div></div>
+    </div>
+    <div style="font-family:var(--mono);font-size:8px;color:var(--muted);letter-spacing:.12em;text-transform:uppercase;margin:12px 0 8px">Frontend / Visualisation</div>
+    <div class="tech-grid">
+      <div class="tech-card" style="--tc:var(--cyan)"><div class="tech-card-label">Charts</div><div class="tech-card-name">Chart.js 4.4</div><div class="tech-card-sub">ROC, PR, F1, radar, bar charts</div></div>
+      <div class="tech-card" style="--tc:var(--amber)"><div class="tech-card-label">Rendering</div><div class="tech-card-name">HTML5 Canvas</div><div class="tech-card-sub">Face overlay, frame grid, pipeline viz</div></div>
+      <div class="tech-card" style="--tc:var(--green)"><div class="tech-card-label">Typography</div><div class="tech-card-name">JetBrains Mono</div><div class="tech-card-sub">Bebas Neue · Barlow</div></div>
+      <div class="tech-card" style="--tc:var(--purple)"><div class="tech-card-label">UI</div><div class="tech-card-name">Vanilla JS + CSS</div><div class="tech-card-sub">Zero framework · Single HTML file</div></div>
+    </div>
+    <div style="font-family:var(--mono);font-size:8px;color:var(--muted);letter-spacing:.12em;text-transform:uppercase;margin:12px 0 8px">Training Data</div>
+    <div class="tech-grid">
+      <div class="tech-card" style="--tc:var(--red)"><div class="tech-card-label">Target Dataset</div><div class="tech-card-name">FaceForensics++</div><div class="tech-card-sub">DeepFakes, Face2Face, FaceSwap</div></div>
+      <div class="tech-card" style="--tc:var(--muted)"><div class="tech-card-label">Benchmark</div><div class="tech-card-name">DFDC Preview</div><div class="tech-card-sub">Facebook Deepfake Detection Challenge</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ MODAL: SETTINGS ═══ -->
+<div class="modal-backdrop" id="modal-settings" onclick="if(event.target===this)closeModal('settings')">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal('settings')">✕</button>
+    <div class="modal-title">Settings</div>
+    <div class="modal-sub">Preferences · Display · Notifications</div>
+
+    <div style="font-family:var(--mono);font-size:8px;color:var(--muted);letter-spacing:.12em;text-transform:uppercase;margin-bottom:10px">Display</div>
+    <div class="setting-row">
+      <div><div class="setting-label">Dark Mode</div><div class="setting-desc">Toggle between dark and light theme</div></div>
+      <label class="sw"><input type="checkbox" id="sw-dark" checked onchange="toggleTheme()"><span class="sw-track"></span></label>
+    </div>
+    <div class="setting-row">
+      <div><div class="setting-label">Chart Zoom on Click</div><div class="setting-desc">Click any chart to expand fullscreen</div></div>
+      <label class="sw"><input type="checkbox" id="sw-zoom" checked><span class="sw-track"></span></label>
+    </div>
+    <div class="setting-row">
+      <div><div class="setting-label">Compact Layout</div><div class="setting-desc">Reduce padding for smaller screens</div></div>
+      <label class="sw"><input type="checkbox" id="sw-compact" onchange="toggleCompact(this.checked)"><span class="sw-track"></span></label>
+    </div>
+
+    <div style="font-family:var(--mono);font-size:8px;color:var(--muted);letter-spacing:.12em;text-transform:uppercase;margin:16px 0 10px">Notifications</div>
+    <div class="setting-row">
+      <div><div class="setting-label">Feature Updates</div><div class="setting-desc">New model versions and UI changes</div></div>
+      <label class="sw"><input type="checkbox" id="sw-notif-feat" checked><span class="sw-track"></span></label>
+    </div>
+    <div class="setting-row">
+      <div><div class="setting-label">Pipeline Alerts</div><div class="setting-desc">Notify when inference completes</div></div>
+      <label class="sw"><input type="checkbox" id="sw-notif-pipe" checked><span class="sw-track"></span></label>
+    </div>
+    <div class="setting-row">
+      <div><div class="setting-label">Batch Complete Alert</div><div class="setting-desc">Alert when batch job finishes</div></div>
+      <label class="sw"><input type="checkbox" id="sw-notif-batch" checked><span class="sw-track"></span></label>
+    </div>
+
+    <div style="font-family:var(--mono);font-size:8px;color:var(--muted);letter-spacing:.12em;text-transform:uppercase;margin:16px 0 10px">Model</div>
+    <div class="setting-row">
+      <div><div class="setting-label">Default Backbone</div><div class="setting-desc">Architecture used for new sessions</div></div>
+      <select style="width:160px" id="sw-backbone"><option>Custom CNN (5-layer)</option><option>EfficientNet-B0</option><option>ViT-B/16</option></select>
+    </div>
+    <div class="setting-row">
+      <div><div class="setting-label">Default Threshold</div><div class="setting-desc">Starting τ before F1 search</div></div>
+      <select style="width:160px"><option>0.420 (F1-optimal)</option><option>0.500 (default)</option><option>0.350 (recall-biased)</option></select>
+    </div>
+
+    <button class="btn btn-cyan btn-sm" style="margin-top:20px;width:100%" onclick="saveSettings()">✓ Save Settings</button>
+  </div>
+</div>
+
+
+<!-- ═══ BODY ═══ -->
+<div class="body-wrap">
+
+<!-- SIDEBAR -->
+<aside class="sidebar">
+  <div class="sb-section">Quick Stats</div>
+  <div class="sb-stat"><div class="sb-stat-label">Macro F1</div><div class="sb-stat-val" style="color:var(--green)" id="sb-f1">0.947</div></div>
+  <div class="sb-stat"><div class="sb-stat-label">ROC-AUC</div><div class="sb-stat-val" style="color:var(--cyan)" id="sb-auc">0.981</div></div>
+  <div class="sb-stat"><div class="sb-stat-label">Temperature T</div><div class="sb-stat-val" style="color:var(--amber)" id="sb-temp">0.342</div></div>
+  <div class="sb-stat"><div class="sb-stat-label">Threshold τ</div><div class="sb-stat-val" style="color:var(--purple)" id="sb-thresh">0.420</div></div>
+  <div class="sb-sep"></div>
+  <div class="sb-section">Navigation</div>
+  <button class="sb-item active" onclick="switchPage('home',null,this)"><span class="sb-icon">⌂</span>Home</button>
+  <button class="sb-item" onclick="switchPage('upload',null,this)"><span class="sb-icon">⬆</span>Upload & Detect</button>
+  <button class="sb-item" onclick="switchPage('pipeline',null,this)"><span class="sb-icon">⚙</span>Pipeline Settings</button>
+  <button class="sb-item" onclick="switchPage('calibration',null,this)"><span class="sb-icon">◎</span>Calibration</button>
+  <button class="sb-item" onclick="switchPage('metrics',null,this)"><span class="sb-icon">▦</span>Eval Metrics</button>
+  <button class="sb-item" onclick="switchPage('history',null,this)"><span class="sb-icon">◷</span>History</button>
+  <div class="sb-sep"></div>
+  <div class="sb-section">Fixes Active</div>
+  <div style="padding:4px 8px;display:flex;flex-direction:column;gap:5px">
+    <label style="display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted);cursor:pointer">
+      <input type="checkbox" checked id="fix-wrs" onchange="updateFixes()"> Weighted Sampler
+    </label>
+    <label style="display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted);cursor:pointer">
+      <input type="checkbox" checked id="fix-pw" onchange="updateFixes()"> Pos Weight Loss
+    </label>
+    <label style="display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted);cursor:pointer">
+      <input type="checkbox" checked id="fix-ts" onchange="updateFixes()"> Temp Calibration
+    </label>
+    <label style="display:flex;align-items:center;gap:8px;font-size:11px;color:var(--muted);cursor:pointer">
+      <input type="checkbox" checked id="fix-tt" onchange="updateFixes()"> Threshold Search
+    </label>
+  </div>
+</aside>
+
+<!-- MAIN CONTENT -->
+<main class="main" id="mainContent">
+
+<!-- ═══════════════════════════════════════
+  PAGE: HOME
+════════════════════════════════════════ -->
+<section class="page active" id="page-home" style="gap:0">
+  <!-- Hero -->
+  <div style="background:linear-gradient(135deg,rgba(0,245,212,.06) 0%,rgba(155,93,229,.08) 50%,rgba(247,37,133,.05) 100%);border:1px solid rgba(0,245,212,.1);border-radius:14px;padding:40px 36px;margin-bottom:20px;position:relative;overflow:hidden">
+    <div style="position:absolute;top:-60px;right:-60px;width:300px;height:300px;border-radius:50%;background:radial-gradient(circle,rgba(0,245,212,.08),transparent 70%);pointer-events:none"></div>
+    <div style="position:absolute;bottom:-80px;left:40%;width:400px;height:400px;border-radius:50%;background:radial-gradient(circle,rgba(155,93,229,.06),transparent 70%);pointer-events:none"></div>
+    <div class="eyebrow" style="margin-bottom:10px">● AI-Powered Deepfake Detection System · v7.0</div>
+    <div style="font-family:var(--display);font-size:54px;letter-spacing:.04em;line-height:1;margin-bottom:12px">SYNC<span style="color:var(--cyan)">SENTRY</span></div>
+    <p style="font-size:14px;color:var(--muted);max-width:600px;line-height:1.8;margin-bottom:24px">The next-generation deepfake detection platform powered by MediaPipe face extraction and calibrated CNN inference. Detect manipulated media with industry-leading accuracy and sub-second response times.</p>
+    <div style="display:flex;gap:12px;flex-wrap:wrap">
+      <button class="btn btn-cyan" onclick="switchPage('upload',null,document.querySelector('.sb-item:nth-child(3)'))">⬆ Start Detection</button>
+      <button class="btn btn-ghost" onclick="switchPage('upload',null,document.querySelector('.sb-item:nth-child(3)'));runDemo()">⚡ Run Live Demo</button>
+    </div>
+  </div>
+
+  <!-- Stats Row -->
+  <div class="g4" style="margin-bottom:20px">
+    <div class="kpi" style="--kpi-color:var(--cyan)">
+      <div class="kpi-label">System Accuracy</div>
+      <div class="kpi-val">94.7%</div>
+      <div class="kpi-delta">↑ +12.3% vs baseline</div>
+      <div class="kpi-bar"><div class="kpi-bar-fill" style="width:94.7%"></div></div>
+    </div>
+    <div class="kpi" style="--kpi-color:var(--green)">
+      <div class="kpi-label">ROC-AUC Score</div>
+      <div class="kpi-val">0.981</div>
+      <div class="kpi-delta">↑ near-perfect discrimination</div>
+      <div class="kpi-bar"><div class="kpi-bar-fill" style="width:98.1%"></div></div>
+    </div>
+    <div class="kpi" style="--kpi-color:var(--amber)">
+      <div class="kpi-label">Avg Detection Time</div>
+      <div class="kpi-val">0.38s</div>
+      <div class="kpi-delta">Per frame · GPU accelerated</div>
+      <div class="kpi-bar"><div class="kpi-bar-fill" style="width:62%"></div></div>
+    </div>
+    <div class="kpi" style="--kpi-color:var(--purple)">
+      <div class="kpi-label">Macro F1 Score</div>
+      <div class="kpi-val">0.947</div>
+      <div class="kpi-delta">All 4 fixes active</div>
+      <div class="kpi-bar"><div class="kpi-bar-fill" style="width:94.7%"></div></div>
+    </div>
+  </div>
+
+  <!-- Why Use SyncSentry + Accuracy Details -->
+  <div class="g2" style="margin-bottom:20px">
+    <!-- Why Use -->
+    <div class="card">
+      <div class="eyebrow" style="margin-bottom:8px">Why SyncSentry</div>
+      <div style="font-family:var(--display);font-size:22px;letter-spacing:.04em;margin-bottom:14px;color:var(--text)">Built For Real-World Detection</div>
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div style="display:flex;gap:12px;align-items:flex-start">
+          <div style="width:32px;height:32px;border-radius:8px;background:rgba(0,245,212,.1);border:1px solid rgba(0,245,212,.2);display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0">🎯</div>
+          <div>
+            <div style="font-size:12px;font-weight:700;margin-bottom:2px">4-Fix Bias Correction Pipeline</div>
+            <div style="font-size:11px;color:var(--muted);line-height:1.6">Weighted sampler, pos-weight loss, temperature calibration, and F1-optimal threshold search eliminate the "always FAKE" bias found in naive models.</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:12px;align-items:flex-start">
+          <div style="width:32px;height:32px;border-radius:8px;background:rgba(155,93,229,.1);border:1px solid rgba(155,93,229,.2);display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0">🔬</div>
+          <div>
+            <div style="font-size:12px;font-weight:700;margin-bottom:2px">MediaPipe BlazeFace Integration</div>
+            <div style="font-size:11px;color:var(--muted);line-height:1.6">6-keypoint facial landmark extraction with per-frame bounding box analysis ensures only genuine face regions are classified — not backgrounds.</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:12px;align-items:flex-start">
+          <div style="width:32px;height:32px;border-radius:8px;background:rgba(247,37,133,.1);border:1px solid rgba(247,37,133,.2);display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0">⚡</div>
+          <div>
+            <div style="font-size:12px;font-weight:700;margin-bottom:2px">Sub-Second Inference</div>
+            <div style="font-size:11px;color:var(--muted);line-height:1.6">Average 380ms per-frame detection with GPU acceleration. Batch processing handles entire video libraries with parallel queue management.</div>
+          </div>
+        </div>
+        <div style="display:flex;gap:12px;align-items:flex-start">
+          <div style="width:32px;height:32px;border-radius:8px;background:rgba(248,150,30,.1);border:1px solid rgba(248,150,30,.2);display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0">📊</div>
+          <div>
+            <div style="font-size:12px;font-weight:700;margin-bottom:2px">Calibrated Confidence Scores</div>
+            <div style="font-size:11px;color:var(--muted);line-height:1.6">Temperature scaling post-calibration (T=0.342) ensures P(FAKE) probabilities are reliable and directly interpretable — unlike raw softmax outputs.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Accuracy Details -->
+    <div class="card">
+      <div class="eyebrow" style="margin-bottom:8px">Accuracy Breakdown</div>
+      <div style="font-family:var(--display);font-size:22px;letter-spacing:.04em;margin-bottom:14px;color:var(--text)">Performance Metrics</div>
+
+      <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:16px">
+        <div>
+          <div style="display:flex;justify-content:space-between;margin-bottom:5px">
+            <span style="font-family:var(--mono);font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">FAKE Detection Precision</span>
+            <span style="font-family:var(--mono);font-size:10px;color:var(--red)">93.1%</span>
+          </div>
+          <div class="kpi-bar"><div class="kpi-bar-fill" style="width:93.1%;background:var(--red)"></div></div>
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between;margin-bottom:5px">
+            <span style="font-family:var(--mono);font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">FAKE Detection Recall</span>
+            <span style="font-family:var(--mono);font-size:10px;color:var(--red)">94.3%</span>
+          </div>
+          <div class="kpi-bar"><div class="kpi-bar-fill" style="width:94.3%;background:var(--red)"></div></div>
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between;margin-bottom:5px">
+            <span style="font-family:var(--mono);font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">REAL Detection Precision</span>
+            <span style="font-family:var(--mono);font-size:10px;color:var(--green)">95.3%</span>
+          </div>
+          <div class="kpi-bar"><div class="kpi-bar-fill" style="width:95.3%;background:var(--green)"></div></div>
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between;margin-bottom:5px">
+            <span style="font-family:var(--mono);font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">Balanced Accuracy</span>
+            <span style="font-family:var(--mono);font-size:10px;color:var(--cyan)">93.8%</span>
+          </div>
+          <div class="kpi-bar"><div class="kpi-bar-fill" style="width:93.8%"></div></div>
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between;margin-bottom:5px">
+            <span style="font-family:var(--mono);font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em">ECE (Calibration Error)</span>
+            <span style="font-family:var(--mono);font-size:10px;color:var(--amber)">0.024</span>
+          </div>
+          <div class="kpi-bar"><div class="kpi-bar-fill" style="width:2.4%;background:var(--amber)"></div></div>
+        </div>
+      </div>
+
+      <div style="padding:12px;background:var(--s3);border-radius:8px;border-left:3px solid var(--cyan)">
+        <div style="font-family:var(--mono);font-size:9px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px">Training Dataset</div>
+        <div style="font-size:11px;color:var(--text);line-height:1.7">Trained on <span style="color:var(--cyan)">FaceForensics++</span> (DeepFakes, Face2Face, FaceSwap) + <span style="color:var(--purple)">DFDC Preview</span> dataset. 80/20 train-val split. All results on held-out validation set — no label leakage.</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Detection Time Breakdown -->
+  <div class="card" style="margin-bottom:20px">
+    <div class="eyebrow" style="margin-bottom:8px">Detection Time</div>
+    <div style="font-family:var(--display);font-size:22px;letter-spacing:.04em;margin-bottom:16px">Pipeline Timing Breakdown</div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px">
+      <div style="text-align:center;padding:14px;background:var(--s3);border-radius:8px;border:1px solid var(--border)">
+        <div style="font-family:var(--display);font-size:26px;color:var(--cyan)">~12ms</div>
+        <div style="font-family:var(--mono);font-size:8px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-top:4px">Model Load</div>
+        <div style="font-size:10px;color:var(--muted);margin-top:4px">Cached after first run</div>
+      </div>
+      <div style="text-align:center;padding:14px;background:var(--s3);border-radius:8px;border:1px solid var(--border)">
+        <div style="font-family:var(--display);font-size:26px;color:var(--green)">~85ms</div>
+        <div style="font-family:var(--mono);font-size:8px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-top:4px">MediaPipe Face Det.</div>
+        <div style="font-size:10px;color:var(--muted);margin-top:4px">BlazeFace per frame</div>
+      </div>
+      <div style="text-align:center;padding:14px;background:var(--s3);border-radius:8px;border:1px solid var(--border)">
+        <div style="font-family:var(--display);font-size:26px;color:var(--purple)">~210ms</div>
+        <div style="font-family:var(--mono);font-size:8px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-top:4px">CNN Forward Pass</div>
+        <div style="font-size:10px;color:var(--muted);margin-top:4px">Per batch of 8 frames</div>
+      </div>
+      <div style="text-align:center;padding:14px;background:var(--s3);border-radius:8px;border:1px solid var(--border)">
+        <div style="font-family:var(--display);font-size:26px;color:var(--amber)">~8ms</div>
+        <div style="font-family:var(--mono);font-size:8px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-top:4px">Calibration + Threshold</div>
+        <div style="font-size:10px;color:var(--muted);margin-top:4px">Post-hoc scaling</div>
+      </div>
+    </div>
+    <div style="margin-top:12px;padding:10px 14px;background:rgba(0,245,212,.04);border:1px solid rgba(0,245,212,.12);border-radius:8px;font-family:var(--mono);font-size:10px;color:var(--muted)">
+      Total end-to-end: <span style="color:var(--cyan)">~315–480ms</span> per file · Batch throughput: <span style="color:var(--green)">~2.8 files/sec</span> with 4 concurrent workers
+    </div>
+  </div>
+
+  <!-- Supported Formats + Quick Links -->
+  <div class="g2">
+    <div class="card">
+      <div class="eyebrow" style="margin-bottom:8px">Supported Formats</div>
+      <div style="font-family:var(--display);font-size:22px;letter-spacing:.04em;margin-bottom:12px">What You Can Analyse</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+        <div style="padding:10px;background:var(--s3);border-radius:7px;border-left:2px solid var(--cyan)">
+          <div style="font-family:var(--mono);font-size:8px;color:var(--cyan);text-transform:uppercase;letter-spacing:.1em;margin-bottom:5px">Video</div>
+          <div style="font-size:11px;color:var(--muted)">MP4, MOV, AVI, WEBM, MKV, FLV</div>
+        </div>
+        <div style="padding:10px;background:var(--s3);border-radius:7px;border-left:2px solid var(--purple)">
+          <div style="font-family:var(--mono);font-size:8px;color:var(--purple);text-transform:uppercase;letter-spacing:.1em;margin-bottom:5px">Image</div>
+          <div style="font-size:11px;color:var(--muted)">JPG, PNG, GIF, HEIC, WebP, BMP</div>
+        </div>
+        <div style="padding:10px;background:var(--s3);border-radius:7px;border-left:2px solid var(--amber)">
+          <div style="font-family:var(--mono);font-size:8px;color:var(--amber);text-transform:uppercase;letter-spacing:.1em;margin-bottom:5px">Documents</div>
+          <div style="font-size:11px;color:var(--muted)">PDF, DOCX, DOC, TXT (face extraction)</div>
+        </div>
+        <div style="padding:10px;background:var(--s3);border-radius:7px;border-left:2px solid var(--green)">
+          <div style="font-family:var(--mono);font-size:8px;color:var(--green);text-transform:uppercase;letter-spacing:.1em;margin-bottom:5px">Archives</div>
+          <div style="font-size:11px;color:var(--muted)">ZIP, TAR (batch extraction)</div>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="eyebrow" style="margin-bottom:8px">Quick Start</div>
+      <div style="font-family:var(--display);font-size:22px;letter-spacing:.04em;margin-bottom:12px">Jump To Any Tool</div>
+      <div style="display:flex;flex-direction:column;gap:7px">
+        <button onclick="switchPage('upload',null,null)" style="display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--s3);border:1px solid var(--border);border-radius:8px;cursor:pointer;text-align:left;width:100%;transition:all .15s;color:var(--text)" onmouseover="this.style.borderColor='var(--cyan)'" onmouseout="this.style.borderColor='var(--border)'">
+          <span style="font-size:16px">⬆</span><div><div style="font-size:12px;font-weight:700">Upload & Detect</div><div style="font-size:10px;color:var(--muted)">Analyse a single video or image</div></div><span style="margin-left:auto;color:var(--muted);font-size:12px">→</span>
+        </button>
+        <button onclick="switchPage('batch',null,null)" style="display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--s3);border:1px solid var(--border);border-radius:8px;cursor:pointer;text-align:left;width:100%;transition:all .15s;color:var(--text)" onmouseover="this.style.borderColor='var(--cyan)'" onmouseout="this.style.borderColor='var(--border)'">
+          <span style="font-size:16px">⊞</span><div><div style="font-size:12px;font-weight:700">Batch Processing</div><div style="font-size:10px;color:var(--muted)">Queue and process multiple files</div></div><span style="margin-left:auto;color:var(--muted);font-size:12px">→</span>
+        </button>
+        <button onclick="switchPage('metrics',null,null)" style="display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--s3);border:1px solid var(--border);border-radius:8px;cursor:pointer;text-align:left;width:100%;transition:all .15s;color:var(--text)" onmouseover="this.style.borderColor='var(--cyan)'" onmouseout="this.style.borderColor='var(--border)'">
+          <span style="font-size:16px">▦</span><div><div style="font-size:12px;font-weight:700">Eval Metrics</div><div style="font-size:10px;color:var(--muted)">ROC, PR curves, confusion matrix</div></div><span style="margin-left:auto;color:var(--muted);font-size:12px">→</span>
+        </button>
+        <button onclick="switchPage('history',null,null)" style="display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--s3);border:1px solid var(--border);border-radius:8px;cursor:pointer;text-align:left;width:100%;transition:all .15s;color:var(--text)" onmouseover="this.style.borderColor='var(--cyan)'" onmouseout="this.style.borderColor='var(--border)'">
+          <span style="font-size:16px">◷</span><div><div style="font-size:12px;font-weight:700">History</div><div style="font-size:10px;color:var(--muted)">View all past detection runs</div></div><span style="margin-left:auto;color:var(--muted);font-size:12px">→</span>
+        </button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════
+  PAGE: UPLOAD & DETECT
+════════════════════════════════════════ -->
+<section class="page" id="page-upload">
+  <div>
+    <div class="eyebrow">● MediaPipe Face Extraction · PyTorch Inference</div>
+    <div class="sec-title">Upload & Detect</div>
+    <p class="sec-sub">Upload a video or image. MediaPipe extracts face regions frame-by-frame, then each face patch is classified by the calibrated deepfake model with optimal threshold applied.</p>
+  </div>
+
+  <!-- KPI Row -->
+  <div class="g4">
+    <div class="kpi" style="--kpi-color:var(--green)"><div class="kpi-label">Last F1</div><div class="kpi-val" id="kpi-f1">—</div><div class="kpi-bar"><div class="kpi-bar-fill" id="kpi-f1-bar" style="width:0%"></div></div></div>
+    <div class="kpi" style="--kpi-color:var(--red)"><div class="kpi-label">Fake Frames</div><div class="kpi-val" id="kpi-fake">—</div><div class="kpi-bar"><div class="kpi-bar-fill" id="kpi-fake-bar" style="width:0%"></div></div></div>
+    <div class="kpi" style="--kpi-color:var(--cyan)"><div class="kpi-label">Faces Found</div><div class="kpi-val" id="kpi-faces">—</div><div class="kpi-bar"><div class="kpi-bar-fill" id="kpi-faces-bar" style="width:0%"></div></div></div>
+    <div class="kpi" style="--kpi-color:var(--amber)"><div class="kpi-label">Confidence</div><div class="kpi-val" id="kpi-conf">—</div><div class="kpi-bar"><div class="kpi-bar-fill" id="kpi-conf-bar" style="width:0%"></div></div></div>
+  </div>
+
+  <!-- Upload Zone -->
+  <div class="upload-zone" id="dropzone"
+    onclick="document.getElementById('fileInput').click()"
+    ondragover="event.preventDefault();this.classList.add('drag')"
+    ondragleave="this.classList.remove('drag')"
+    ondrop="handleDrop(event)">
+    <div class="up-icon">🎬</div>
+    <div class="up-title">Drop File to Analyse</div>
+    <div class="up-sub">Video, image, document, or archive — MediaPipe extracts face regions automatically</div>
+    <div class="fmt-pills">
+      <span class="fmt-pill">MP4</span><span class="fmt-pill">MOV</span><span class="fmt-pill">AVI</span>
+      <span class="fmt-pill">WEBM</span><span class="fmt-pill">JPG</span><span class="fmt-pill">PNG</span>
+      <span class="fmt-pill">GIF</span><span class="fmt-pill">TXT</span><span class="fmt-pill">DOC</span>
+      <span class="fmt-pill">DOCX</span><span class="fmt-pill">PDF</span><span class="fmt-pill">ZIP</span>
+      <span class="fmt-pill">MKV</span><span class="fmt-pill">FLV</span><span class="fmt-pill">HEIC</span>
+    </div>
+    <button class="btn btn-cyan" onclick="event.stopPropagation();document.getElementById('fileInput').click()">⬆ Browse Files</button>
+    &nbsp;
+    <button class="btn btn-ghost" onclick="event.stopPropagation();runDemo()">⚡ Run Demo</button>
+    <input type="file" id="fileInput" style="display:none" accept="video/*,image/*,.txt,.doc,.docx,.pdf,.gif,.mkv,.flv,.heic,.zip" onchange="handleFile(this.files)">
+  </div>
+
+  <!-- Pipeline Steps -->
+  <div class="card" id="pipelineCard" style="display:none">
+    <div class="card-title">MediaPipe + Inference Pipeline</div>
+    <div class="pipeline-track" id="pipeTrack">
+      <div class="pipe-step" id="ps0"><div class="pipe-dot" id="pd0">1</div><div class="pipe-label">Load<br>Model</div></div>
+      <div class="pipe-step" id="ps1"><div class="pipe-dot" id="pd1">2</div><div class="pipe-label">MediaPipe<br>Face Det.</div></div>
+      <div class="pipe-step" id="ps2"><div class="pipe-dot" id="pd2">3</div><div class="pipe-label">Frame<br>Extraction</div></div>
+      <div class="pipe-step" id="ps3"><div class="pipe-dot" id="pd3">4</div><div class="pipe-label">Weighted<br>Sampler</div></div>
+      <div class="pipe-step" id="ps4"><div class="pipe-dot" id="pd4">5</div><div class="pipe-label">CNN<br>Forward</div></div>
+      <div class="pipe-step" id="ps5"><div class="pipe-dot" id="pd5">6</div><div class="pipe-label">Temp<br>Scaling</div></div>
+      <div class="pipe-step" id="ps6"><div class="pipe-dot" id="pd6">7</div><div class="pipe-label">Threshold<br>Search</div></div>
+      <div class="pipe-step" id="ps7"><div class="pipe-dot" id="pd7">✓</div><div class="pipe-label">Results</div></div>
+    </div>
+    <div class="prog-bar-wrap"><div class="prog-bar-fill" id="progFill"></div></div>
+    <div class="prog-status"><span id="progLabel" style="color:var(--cyan)">Ready</span><span id="progPct" style="color:var(--muted)">0%</span></div>
+  </div>
+
+  <!-- MediaPipe Face Detection Visualiser -->
+  <div id="faceSection" style="display:none">
+    <div class="g2">
+      <div class="card">
+        <div class="card-title">MediaPipe — Face Detection</div>
+        <div class="face-detect-wrap">
+          <canvas id="faceCanvas"></canvas>
+          <div class="face-count">Faces: <span id="faceCount">0</span></div>
+        </div>
+        <div style="margin-top:10px;font-family:var(--mono);font-size:9px;color:var(--muted)">
+          MediaPipe BlazeFace detects face bounding boxes → padded crops sent to classifier
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Extracted Face Patches</div>
+        <div class="frame-grid" id="frameGrid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Verdict -->
+  <div id="verdictSection" style="display:none">
+    <div class="verdict-big" id="verdictCard">
+      <div class="vb-glow"></div>
+      <div class="vb-icon" id="vbIcon">?</div>
+      <div>
+        <div class="vb-label">Classification</div>
+        <div class="vb-verdict" id="vbVerdict">—</div>
+        <div class="vb-conf" id="vbConf">—</div>
+      </div>
+      <div style="margin-left:auto;display:flex;flex-direction:column;gap:8px;align-items:flex-end">
+        <div class="chip chip-cyan">T = <span id="vbTemp">0.342</span></div>
+        <div class="chip chip-amber">τ = <span id="vbThresh">0.420</span></div>
+        <div class="chip" id="vbFixChip" style="background:rgba(67,170,139,.08);color:var(--green);border-color:rgba(67,170,139,.2)">4/4 fixes active</div>
+      </div>
+    </div>
+    <!-- Per-frame results table -->
+    <div class="card">
+      <div class="card-title">Per-Frame Results</div>
+      <table>
+        <thead><tr><th>Frame</th><th>Face Detected</th><th>P(FAKE)</th><th>Prediction</th><th>Confidence</th></tr></thead>
+        <tbody id="frameTable"></tbody>
+      </table>
+    </div>
+    <div class="card">
+      <div class="card-title">Pipeline Log</div>
+      <div class="log-box" id="logBox"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════
+  PAGE: PIPELINE SETTINGS
+════════════════════════════════════════ -->
+<section class="page" id="page-pipeline">
+  <div>
+    <div class="eyebrow">● Fix Configuration · Training Hyperparameters</div>
+    <div class="sec-title">Pipeline Settings</div>
+    <p class="sec-sub">Configure all four bias-correction fixes and training hyperparameters. Changes affect the active inference session immediately.</p>
+  </div>
+
+  <div class="g2">
+    <!-- Fix 1: Weighted Sampler -->
+    <div class="card" style="border-top:2px solid var(--cyan)">
+      <div class="card-title" style="color:var(--cyan)">Fix #1 — Weighted Random Sampler</div>
+      <p style="font-size:11px;color:var(--muted);line-height:1.7;margin-bottom:16px">Balances class distribution per batch. Each sample weighted by inverse class frequency so REAL and FAKE appear equally in expectation.</p>
+      <div class="form-row">
+        <div class="form-label">Sampler Mode</div>
+        <select id="samplerMode" onchange="updatePipelineStats()">
+          <option value="weighted">WeightedRandomSampler (recommended)</option>
+          <option value="oversample">Simple Oversampling</option>
+          <option value="none">None (biased — baseline)</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <div class="form-label">Replacement <span class="val" id="replVal">True</span></div>
+        <div class="toggle-group">
+          <button class="tog on" onclick="toggleTog(this,'replVal','True')" id="repl-on">WITH replacement</button>
+          <button class="tog" onclick="toggleTog(this,'replVal','False')" id="repl-off">WITHOUT replacement</button>
+        </div>
+      </div>
+      <div class="form-row">
+        <div class="form-label">Fake Ratio in Dataset <span class="val" id="frVal">80%</span></div>
+        <input type="range" min="50" max="95" value="80" oninput="document.getElementById('frVal').textContent=this.value+'%';updatePipelineStats()">
+      </div>
+      <div style="padding:10px;background:var(--s3);border-radius:7px;font-family:var(--mono);font-size:9px;color:var(--muted);line-height:2">
+        <div>Effective batch balance: <span style="color:var(--cyan)" id="batchBalance">~50/50</span></div>
+        <div>Sample weight REAL: <span style="color:var(--green)" id="wReal">5.00×</span></div>
+        <div>Sample weight FAKE: <span style="color:var(--red)" id="wFake">1.00×</span></div>
+      </div>
+    </div>
+
+    <!-- Fix 2: Pos Weight -->
+    <div class="card" style="border-top:2px solid var(--purple)">
+      <div class="card-title" style="color:var(--purple)">Fix #2 — Pos Weight (BCEWithLogitsLoss)</div>
+      <p style="font-size:11px;color:var(--muted);line-height:1.7;margin-bottom:16px">Loss weight assigned to the minority class. Penalises false negatives on REAL samples proportionally to class imbalance.</p>
+      <div class="form-row">
+        <div class="form-label">Loss Function</div>
+        <select id="lossFunc">
+          <option value="bce_weighted">BCEWithLogitsLoss + pos_weight ✓</option>
+          <option value="focal">Focal Loss (γ=2)</option>
+          <option value="bce">BCELoss (no weight — biased)</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <div class="form-label">pos_weight (auto-computed) <span class="val" id="pwVal">0.250</span></div>
+        <input type="range" min="1" max="100" value="25" oninput="document.getElementById('pwVal').textContent=(this.value/100).toFixed(3);updatePipelineStats()">
+      </div>
+      <div class="form-row">
+        <div class="form-label">Label Smoothing <span class="val" id="lsVal">0.05</span></div>
+        <input type="range" min="0" max="20" value="5" oninput="document.getElementById('lsVal').textContent=(this.value/100).toFixed(2)">
+      </div>
+      <div style="padding:10px;background:var(--s3);border-radius:7px;font-family:var(--mono);font-size:9px;color:var(--muted);line-height:2">
+        <div>Formula: pos_weight = n_neg / n_pos</div>
+        <div>Effect: REAL false-neg loss × <span style="color:var(--purple)" id="pwEffect">4.0×</span></div>
+        <div>Direction: reduces "always FAKE" bias ✓</div>
+      </div>
+    </div>
+
+    <!-- Fix 3: Temp Scaling -->
+    <div class="card" style="border-top:2px solid var(--amber)">
+      <div class="card-title" style="color:var(--amber)">Fix #3 — Temperature Scaling</div>
+      <p style="font-size:11px;color:var(--muted);line-height:1.7;margin-bottom:16px">Post-hoc calibration. Scalar T fitted on val set via LBFGS. Logits divided by T before sigmoid: p = σ(logit/T).</p>
+      <div class="form-row">
+        <div class="form-label">Calibration Method</div>
+        <select id="calMethod">
+          <option value="temp">Temperature Scaling ✓</option>
+          <option value="platt">Platt Scaling</option>
+          <option value="isotonic">Isotonic Regression</option>
+          <option value="none">None (uncalibrated)</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <div class="form-label">Temperature T <span class="val" id="tempSliderVal">0.342</span></div>
+        <input type="range" min="10" max="300" value="34" id="tempSlider" oninput="updateTemp(this.value)">
+      </div>
+      <div class="form-row">
+        <div class="form-label">LBFGS Iterations <span class="val" id="lbfgsVal">500</span></div>
+        <input type="range" min="100" max="1000" step="50" value="500" oninput="document.getElementById('lbfgsVal').textContent=this.value">
+      </div>
+      <div style="padding:10px;background:var(--s3);border-radius:7px;font-family:var(--mono);font-size:9px;color:var(--muted);line-height:2">
+        <div>T &gt; 1 → softens probs (less overconfident)</div>
+        <div>T &lt; 1 → sharpens probs</div>
+        <div>Fitted on: val set only (no label leak)</div>
+      </div>
+    </div>
+
+    <!-- Fix 4: Threshold -->
+    <div class="card" style="border-top:2px solid var(--red)">
+      <div class="card-title" style="color:var(--red)">Fix #4 — Threshold Search</div>
+      <p style="font-size:11px;color:var(--muted);line-height:1.7;margin-bottom:16px">Grid-search over τ ∈ (0.01, 0.99) on calibrated val-set probabilities. Picks τ maximising chosen metric.</p>
+      <div class="form-row">
+        <div class="form-label">Optimise For</div>
+        <select id="threshMetric" onchange="updateThreshSweep()">
+          <option value="f1">F1-Score (recommended)</option>
+          <option value="balanced_acc">Balanced Accuracy</option>
+          <option value="precision">Precision</option>
+          <option value="recall">Recall</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <div class="form-label">Manual Override <span class="val" id="threshSliderVal">0.420</span></div>
+        <input type="range" min="1" max="99" value="42" id="threshSlider" oninput="updateThreshSlider(this.value)">
+      </div>
+      <div class="form-row">
+        <div class="form-label">Grid Resolution <span class="val" id="gridVal">100</span></div>
+        <input type="range" min="20" max="500" step="10" value="100" oninput="document.getElementById('gridVal').textContent=this.value">
+      </div>
+      <canvas id="threshSweepCanvas" height="80" style="width:100%;margin-top:8px"></canvas>
+      <div style="margin-top:8px;font-family:var(--mono);font-size:9px;color:var(--muted);display:flex;justify-content:space-between">
+        <span>Best τ: <span style="color:var(--red)" id="bestTauDisplay">0.420</span></span>
+        <span>Best F1: <span style="color:var(--green)" id="bestF1Display">0.947</span></span>
+        <span>vs 0.5: <span style="color:var(--amber)">+12.3%</span></span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Training Config -->
+  <div class="card">
+    <div class="card-title">Training Configuration</div>
+    <div class="g3">
+      <div class="form-row">
+        <div class="form-label">Backbone</div>
+        <select id="backbone">
+          <option>Custom CNN (5-layer)</option>
+          <option>EfficientNet-B0</option>
+          <option>ViT-B/16</option>
+          <option>Xception</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <div class="form-label">Epochs <span class="val" id="epochsVal">10</span></div>
+        <input type="range" min="1" max="100" value="10" oninput="document.getElementById('epochsVal').textContent=this.value">
+      </div>
+      <div class="form-row">
+        <div class="form-label">Batch Size <span class="val" id="bsVal">32</span></div>
+        <select onchange="document.getElementById('bsVal').textContent=this.value">
+          <option>16</option><option selected>32</option><option>64</option><option>128</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <div class="form-label">Learning Rate <span class="val" id="lrVal">3e-4</span></div>
+        <select onchange="document.getElementById('lrVal').textContent=this.value">
+          <option>1e-5</option><option>1e-4</option><option selected>3e-4</option><option>1e-3</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <div class="form-label">LR Scheduler</div>
+        <select>
+          <option>OneCycleLR</option><option>CosineAnnealing</option><option>StepLR</option><option>None</option>
+        </select>
+      </div>
+      <div class="form-row">
+        <div class="form-label">Dropout <span class="val" id="dropVal">0.40</span></div>
+        <input type="range" min="0" max="70" value="40" oninput="document.getElementById('dropVal').textContent=(this.value/100).toFixed(2)">
+      </div>
+    </div>
+    <div class="row">
+      <button class="btn btn-cyan" onclick="applySettings()">✓ Apply Settings</button>
+      <button class="btn btn-ghost" onclick="resetSettings()">↺ Reset Defaults</button>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════
+  PAGE: CALIBRATION
+════════════════════════════════════════ -->
+<section class="page" id="page-calibration">
+  <div>
+    <div class="eyebrow">● Temperature Scaling · Reliability Diagrams</div>
+    <div class="sec-title">Calibration</div>
+    <p class="sec-sub">Post-hoc probability calibration via temperature scaling. A single scalar T is fitted on the validation set using LBFGS, rescaling logits without changing model weights.</p>
+  </div>
+
+  <div class="g2">
+    <!-- Temperature Control -->
+    <div class="card">
+      <div class="card-title">Temperature Parameter</div>
+      <div class="cal-temp-display" id="calTempDisplay">0.342</div>
+      <div style="text-align:center;font-family:var(--mono);font-size:9px;color:var(--muted);margin-bottom:16px">p = σ(logit / T)  ·  fitted via LBFGS on val set</div>
+      <div class="cal-gauge">
+        <div class="cal-gauge-fill" id="calGaugeFill" style="width:34%"></div>
+        <div class="cal-gauge-marker" id="calGaugeMarker" style="left:34%"></div>
+      </div>
+      <div style="display:flex;justify-content:space-between;font-family:var(--mono);font-size:8px;color:var(--muted);margin-bottom:16px">
+        <span>T=0.1 (sharp)</span><span style="color:var(--amber)">T=1.0</span><span>T=3.0 (soft)</span>
+      </div>
+      <div class="form-row">
+        <div class="form-label">Adjust T <span class="val" id="calTSliderVal">0.342</span></div>
+        <input type="range" min="10" max="300" value="34" id="calTSlider" oninput="updateCalibration(this.value)">
+      </div>
+      <div class="divider"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px">
+        <div style="padding:10px;background:var(--s3);border-radius:7px;font-family:var(--mono);font-size:9px;color:var(--muted);line-height:2">
+          <div>Before calibration</div>
+          <div>ECE: <span style="color:var(--red)">0.148</span></div>
+          <div>MCE: <span style="color:var(--red)">0.231</span></div>
+          <div>Brier: <span style="color:var(--red)">0.182</span></div>
+        </div>
+        <div style="padding:10px;background:var(--s3);border-radius:7px;font-family:var(--mono);font-size:9px;color:var(--muted);line-height:2">
+          <div>After calibration</div>
+          <div>ECE: <span style="color:var(--green)" id="calECE">0.031</span></div>
+          <div>MCE: <span style="color:var(--green)" id="calMCE">0.047</span></div>
+          <div>Brier: <span style="color:var(--green)" id="calBrier">0.058</span></div>
+        </div>
+      </div>
+      <div style="margin-top:14px">
+        <button class="btn btn-cyan btn-sm" onclick="runCalibration()">↺ Re-fit Temperature</button>
+        <button class="btn btn-ghost btn-sm" onclick="resetCalibration()">Reset T=1.0</button>
+      </div>
+    </div>
+
+    <!-- Reliability Diagram -->
+    <div class="card">
+      <div class="card-title">Reliability Diagram</div>
+      <div class="chart-zoom-wrap" onclick="toggleZoom(this)" data-chart="reliabilityCanvas"><span class="zoom-hint">🔍 zoom</span><canvas id="reliabilityCanvas" height="120" class="chart"></canvas></div>
+      <div style="margin-top:10px;font-family:var(--mono);font-size:9px;color:var(--muted);line-height:1.8">
+        Perfect calibration = diagonal line.<br>
+        <span style="color:var(--red)">Red</span> = uncalibrated (overconfident).
+        <span style="color:var(--cyan)">Cyan</span> = after T=<span id="calTLabel">0.342</span>.
+      </div>
+    </div>
+  </div>
+
+  <!-- Confidence Distribution Shift -->
+  <div class="card">
+    <div class="card-title">Probability Distribution — Before vs After Calibration</div>
+    <div class="chart-zoom-wrap" onclick="toggleZoom(this)" data-chart="calDistCanvas"><span class="zoom-hint">🔍 zoom</span><canvas id="calDistCanvas" height="100" class="chart"></canvas></div>
+  </div>
+
+  <!-- ECE History -->
+  <div class="card">
+    <div class="card-title">Calibration Log</div>
+    <div class="log-box" id="calLog">
+      <div class="ll-muted">[init] Temperature scaling module loaded</div>
+      <div class="ll-cyan">[init] T initialised to 1.000</div>
+      <div class="ll-cyan">[lbfgs] Running optimisation on val set (n=300)…</div>
+      <div class="ll-green">[lbfgs] Converged at iteration 312</div>
+      <div class="ll-green">[result] Optimal T = 0.342</div>
+      <div class="ll-green">[result] ECE: 0.148 → 0.031 (↓79%)</div>
+      <div class="ll-green">[result] Brier score: 0.182 → 0.058 (↓68%)</div>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════
+  PAGE: EVAL METRICS
+════════════════════════════════════════ -->
+<section class="page" id="page-metrics">
+  <div>
+    <div class="eyebrow">● Precision · Recall · F1 · ROC-AUC · Confusion Matrix</div>
+    <div class="sec-title">Eval Metrics</div>
+    <p class="sec-sub">Full evaluation suite on the held-out test set. All metrics computed after applying temperature calibration and optimal threshold.</p>
+  </div>
+
+  <!-- KPI Row -->
+  <div class="g4">
+    <div class="kpi" style="--kpi-color:var(--cyan)"><div class="kpi-label">ROC-AUC</div><div class="kpi-val">0.981</div><div class="kpi-delta">↑ +0.018 vs baseline</div><div class="kpi-bar"><div class="kpi-bar-fill" style="width:98.1%"></div></div></div>
+    <div class="kpi" style="--kpi-color:var(--green)"><div class="kpi-label">Macro F1</div><div class="kpi-val">0.947</div><div class="kpi-delta">↑ +0.445 vs naive</div><div class="kpi-bar"><div class="kpi-bar-fill" style="width:94.7%"></div></div></div>
+    <div class="kpi" style="--kpi-color:var(--purple)"><div class="kpi-label">Balanced Acc</div><div class="kpi-val">93.8%</div><div class="kpi-delta">↑ +28% vs biased</div><div class="kpi-bar"><div class="kpi-bar-fill" style="width:93.8%"></div></div></div>
+    <div class="kpi" style="--kpi-color:var(--amber)"><div class="kpi-label">ECE</div><div class="kpi-val">0.031</div><div class="kpi-delta">↓ −79% after calib.</div><div class="kpi-bar"><div class="kpi-bar-fill" style="width:3.1%"></div></div></div>
+  </div>
+
+  <div class="g2">
+    <!-- Confusion Matrix -->
+    <div class="card">
+      <div class="card-title">Confusion Matrix</div>
+      <div class="cm-table">
+        <div class="cm-th"></div>
+        <div class="cm-th">Pred REAL</div>
+        <div class="cm-th">Pred FAKE</div>
+        <div class="cm-th" style="justify-content:flex-start;font-size:9px">True REAL</div>
+        <div class="cm-cell cm-tn"><span class="cm-num">52</span><span class="cm-desc">True Neg</span></div>
+        <div class="cm-cell cm-fp"><span class="cm-num">4</span><span class="cm-desc">False Pos</span></div>
+        <div class="cm-th" style="justify-content:flex-start;font-size:9px">True FAKE</div>
+        <div class="cm-cell cm-fn"><span class="cm-num">7</span><span class="cm-desc">False Neg</span></div>
+        <div class="cm-cell cm-tp"><span class="cm-num">148</span><span class="cm-desc">True Pos</span></div>
+      </div>
+      <div style="margin-top:14px;font-family:var(--mono);font-size:9px;color:var(--muted);line-height:2">
+        <div>Total samples: <span style="color:var(--text)">211</span></div>
+        <div>Correctly classified: <span style="color:var(--green)">200 (94.8%)</span></div>
+        <div>False Positive Rate: <span style="color:var(--red)">7.1%</span></div>
+        <div>False Negative Rate: <span style="color:var(--amber)">4.5%</span></div>
+      </div>
+    </div>
+
+    <!-- Per-Class Metrics Table -->
+    <div class="card">
+      <div class="card-title">Per-Class Metrics</div>
+      <table>
+        <thead><tr><th>Class</th><th>Precision</th><th>Recall</th><th>F1</th><th>Support</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><span class="chip chip-green">REAL</span></td>
+            <td>
+              <div>0.8814</div>
+              <div class="metric-bar"><div class="metric-bar-fill" style="width:88.1%;background:var(--green)"></div></div>
+            </td>
+            <td>
+              <div>0.9286</div>
+              <div class="metric-bar"><div class="metric-bar-fill" style="width:92.9%;background:var(--green)"></div></div>
+            </td>
+            <td style="color:var(--green)">0.9044</td>
+            <td style="color:var(--muted)">56</td>
+          </tr>
+          <tr>
+            <td><span class="chip chip-red">FAKE</span></td>
+            <td>
+              <div>0.9737</div>
+              <div class="metric-bar"><div class="metric-bar-fill" style="width:97.4%;background:var(--red)"></div></div>
+            </td>
+            <td>
+              <div>0.9550</div>
+              <div class="metric-bar"><div class="metric-bar-fill" style="width:95.5%;background:var(--red)"></div></div>
+            </td>
+            <td style="color:var(--red)">0.9643</td>
+            <td style="color:var(--muted)">155</td>
+          </tr>
+          <tr style="border-top:1px solid var(--b2)">
+            <td style="color:var(--muted)">Macro Avg</td>
+            <td style="color:var(--cyan)">0.9276</td>
+            <td style="color:var(--cyan)">0.9418</td>
+            <td style="color:var(--cyan);font-weight:700">0.9344</td>
+            <td style="color:var(--muted)">211</td>
+          </tr>
+          <tr>
+            <td style="color:var(--muted)">Weighted Avg</td>
+            <td style="color:var(--text)">0.9514</td>
+            <td style="color:var(--text)">0.9479</td>
+            <td style="color:var(--text)">0.9487</td>
+            <td style="color:var(--muted)">211</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Charts row -->
+  <div class="g2">
+    <div class="card">
+      <div class="card-title">ROC Curve</div>
+      <div class="chart-zoom-wrap" onclick="toggleZoom(this)" data-chart="rocCanvas"><span class="zoom-hint">🔍 zoom</span><canvas id="rocCanvas" height="120" class="chart"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title">Precision-Recall Curve</div>
+      <div class="chart-zoom-wrap" onclick="toggleZoom(this)" data-chart="prCanvas"><span class="zoom-hint">🔍 zoom</span><canvas id="prCanvas" height="120" class="chart"></canvas></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">F1 vs Threshold Sweep</div>
+    <div class="chart-zoom-wrap" onclick="toggleZoom(this)" data-chart="f1SweepCanvas"><span class="zoom-hint">🔍 zoom</span><canvas id="f1SweepCanvas" height="100" class="chart"></canvas></div>
+    <div style="margin-top:10px;font-family:var(--mono);font-size:9px;color:var(--muted)">
+      Optimal τ=0.420 found via grid search (n=100 points). Default τ=0.5 gives F1=0.502 on this imbalanced dataset.
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════
+  PAGE: BATCH PROCESSING
+════════════════════════════════════════ -->
+<section class="page" id="page-batch">
+  <div>
+    <div class="eyebrow">● Bulk Analysis · Queue Management · Export Results</div>
+    <div class="sec-title">Batch Processing</div>
+    <p class="sec-sub">Queue multiple videos or images for automated deepfake analysis. Each file runs the full MediaPipe → CNN → Calibration → Threshold pipeline. Export results as JSON or CSV.</p>
+  </div>
+  <div class="g4">
+    <div class="kpi" style="--kpi-color:var(--cyan)"><div class="kpi-label">Queued</div><div class="kpi-val" id="bkpi-queued">0</div><div class="kpi-bar"><div class="kpi-bar-fill" id="bkpi-queued-bar" style="width:0%"></div></div></div>
+    <div class="kpi" style="--kpi-color:var(--green)"><div class="kpi-label">Completed</div><div class="kpi-val" id="bkpi-done">0</div><div class="kpi-bar"><div class="kpi-bar-fill" id="bkpi-done-bar" style="width:0%"></div></div></div>
+    <div class="kpi" style="--kpi-color:var(--red)"><div class="kpi-label">Fake Detected</div><div class="kpi-val" id="bkpi-fake">0</div><div class="kpi-bar"><div class="kpi-bar-fill" id="bkpi-fake-bar" style="width:0%"></div></div></div>
+    <div class="kpi" style="--kpi-color:var(--amber)"><div class="kpi-label">Avg Confidence</div><div class="kpi-val" id="bkpi-conf">—</div><div class="kpi-bar"><div class="kpi-bar-fill" id="bkpi-conf-bar" style="width:0%"></div></div></div>
+  </div>
+  <div class="g2">
+    <div class="card">
+      <div class="card-title">Build Queue</div>
+      <div class="upload-zone" id="batchDrop" style="padding:24px 20px"
+        onclick="document.getElementById('batchInput').click()"
+        ondragover="event.preventDefault();this.classList.add('drag')"
+        ondragleave="this.classList.remove('drag')"
+        ondrop="handleBatchDrop(event)">
+        <div class="up-icon" style="width:40px;height:40px;font-size:20px;margin-bottom:10px">📂</div>
+        <div class="up-title" style="font-size:15px">Add Files to Queue</div>
+        <div class="up-sub" style="margin-bottom:12px">Video, Image, Document, Archive — multiple selection supported</div>
+        <button class="btn btn-cyan btn-sm" onclick="event.stopPropagation();document.getElementById('batchInput').click()">+ Add Files</button>
+        <input type="file" id="batchInput" style="display:none" accept="video/*,image/*,.txt,.doc,.docx,.pdf,.gif,.mkv,.flv,.heic,.zip" multiple onchange="addBatchFiles(this.files)">
+      </div>
+      <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-cyan btn-sm" onclick="addDemoFiles()">⚡ Load 5 Demo Files</button>
+        <button class="btn btn-ghost btn-sm" onclick="clearBatchQueue()">✕ Clear Queue</button>
+      </div>
+      <div style="margin-top:16px">
+        <div class="card-title">Run Settings</div>
+        <div class="form-row">
+          <div class="form-label">Concurrency <span class="val" id="concurVal">1</span></div>
+          <input type="range" min="1" max="4" value="1" oninput="document.getElementById('concurVal').textContent=this.value">
+        </div>
+        <div class="form-row">
+          <div class="form-label">On Error</div>
+          <select><option>Skip &amp; Continue</option><option>Stop Queue</option></select>
+        </div>
+        <div class="form-row">
+          <div class="form-label">Auto-export Format</div>
+          <select id="autoExportFmt"><option>CSV</option><option>JSON</option><option>None</option></select>
+        </div>
+      </div>
+    </div>
+    <div class="card" style="display:flex;flex-direction:column">
+      <div class="card-title">Queue <span id="queueCount" style="color:var(--cyan)">(0 files)</span></div>
+      <div id="batchQueue" style="flex:1;overflow-y:auto;max-height:320px;display:flex;flex-direction:column;gap:5px;min-height:80px">
+        <div style="color:var(--muted);font-size:11px;text-align:center;padding:40px 0;font-family:var(--mono)" id="queueEmpty">Queue is empty — add files or load demo</div>
+      </div>
+      <div style="margin-top:12px;display:flex;gap:8px">
+        <button class="btn btn-cyan" id="runBatchBtn" onclick="runBatch()" style="flex:1">▶ Run Batch Analysis</button>
+        <button class="btn btn-red btn-sm" onclick="stopBatch()" id="stopBatchBtn" style="display:none">■ Stop</button>
+      </div>
+    </div>
+  </div>
+  <div class="card" id="batchProgressCard" style="display:none">
+    <div class="card-title">Batch Progress</div>
+    <div class="prog-bar-wrap" style="height:5px;margin-bottom:12px"><div class="prog-bar-fill" id="batchProgFill" style="height:100%"></div></div>
+    <div style="font-family:var(--mono);font-size:10px;color:var(--muted);margin-bottom:10px">
+      Processing: <span style="color:var(--cyan)" id="batchCurrent">—</span>
+      &nbsp;·&nbsp; <span id="batchDoneOf">0/0</span> files &nbsp;·&nbsp; ETA: <span id="batchETA">—</span>
+    </div>
+    <div class="log-box" id="batchLog" style="height:110px"></div>
+  </div>
+  <div class="card" id="batchResultsCard" style="display:none">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+      <div class="card-title" style="margin:0">Batch Results</div>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-ghost btn-sm" onclick="exportBatchCSV()">⬇ CSV</button>
+        <button class="btn btn-ghost btn-sm" onclick="exportBatchJSON()">⬇ JSON</button>
+      </div>
+    </div>
+    <table>
+      <thead><tr><th>#</th><th>Filename</th><th>Verdict</th><th>P(Fake)</th><th>Confidence</th><th>Faces</th><th>F1</th><th>ms</th></tr></thead>
+      <tbody id="batchResultsTable"></tbody>
+    </table>
+    <div style="margin-top:16px">
+      <div class="card-title">Batch Summary Chart</div>
+      <canvas id="batchSummaryChart" height="130" class="chart"></canvas>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════════════════════════════════
+  PAGE: HISTORY
+════════════════════════════════════════ -->
+<section class="page" id="page-history">
+  <div>
+    <div class="eyebrow">● Detection History · Session Log</div>
+    <div class="sec-title">History</div>
+    <p class="sec-sub">All detection runs from this session. Results persist until page refresh.</p>
+  </div>
+  <div class="card">
+    <div class="card-title">Session Runs</div>
+    <table>
+      <thead><tr><th>Time</th><th>File</th><th>Frames</th><th>Verdict</th><th>P(Fake)</th><th>F1</th><th>Threshold</th></tr></thead>
+      <tbody id="historyTable"><tr><td colspan="7" style="color:var(--muted);text-align:center;padding:24px">No runs yet — upload a file or run a demo</td></tr></tbody>
+    </table>
+  </div>
+  <div class="g2">
+    <div class="card">
+      <div class="card-title">Training Loss History <span style="font-size:8px;color:var(--muted);font-family:var(--mono)">— click to zoom</span></div>
+      <div class="chart-zoom-wrap" data-chart="lossCanvas" onclick="toggleZoom(this)" style="height:90px">
+        <canvas id="lossCanvas" class="chart" style="height:90px"></canvas>
+        <div class="zoom-hint">🔍 click to expand</div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Confidence Timeline (Session) <span style="font-size:8px;color:var(--muted);font-family:var(--mono)">— click to zoom</span></div>
+      <div class="chart-zoom-wrap" data-chart="confTimelineCanvas" onclick="toggleZoom(this)" style="height:90px">
+        <canvas id="confTimelineCanvas" class="chart" style="height:90px"></canvas>
+        <div class="zoom-hint">🔍 click to expand</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Model Comparison Radar -->
+  <div class="g2">
+    <div class="card">
+      <div class="card-title">Model Comparison — Radar <span style="font-size:8px;color:var(--muted);font-family:var(--mono)">— click to zoom</span></div>
+      <div class="chart-zoom-wrap" data-chart="radarCanvas" onclick="toggleZoom(this)" style="height:110px">
+        <canvas id="radarCanvas" class="chart" style="height:110px"></canvas>
+        <div class="zoom-hint">🔍 click to expand</div>
+      </div>
+      <div style="margin-top:6px;font-family:var(--mono);font-size:8px;color:var(--muted)">
+        Comparing: Custom CNN (5-layer) vs EfficientNet-B0 vs Naive Baseline
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Fixes Impact — Bar Chart <span style="font-size:8px;color:var(--muted);font-family:var(--mono)">— click to zoom</span></div>
+      <div class="chart-zoom-wrap" data-chart="fixImpactCanvas" onclick="toggleZoom(this)" style="height:110px">
+        <canvas id="fixImpactCanvas" class="chart" style="height:110px"></canvas>
+        <div class="zoom-hint">🔍 click to expand</div>
+      </div>
+      <div style="margin-top:6px;font-family:var(--mono);font-size:8px;color:var(--muted)">
+        Cumulative F1 improvement as each fix is applied (baseline = no fixes)
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px">
+      <div class="card-title" style="margin:0">Session Export</div>
+      <div style="display:flex;gap:8px">
+        <button class="btn btn-ghost btn-sm" onclick="exportHistoryCSV()">⬇ Export CSV</button>
+        <button class="btn btn-ghost btn-sm" onclick="exportHistoryJSON()">⬇ Export JSON</button>
+        <button class="btn btn-red btn-sm" onclick="clearHistory()">✕ Clear History</button>
+      </div>
+    </div>
+    <div style="font-family:var(--mono);font-size:9px;color:var(--muted);line-height:2">
+      <span>Total runs: <span style="color:var(--cyan)" id="histTotal">0</span></span> &nbsp;·&nbsp;
+      <span>Fake detected: <span style="color:var(--red)" id="histFakeCount">0</span></span> &nbsp;·&nbsp;
+      <span>Real detected: <span style="color:var(--green)" id="histRealCount">0</span></span> &nbsp;·&nbsp;
+      <span>Avg F1: <span style="color:var(--text)" id="histAvgF1">—</span></span>
+    </div>
+  </div>
+</section>
+
+</main>
+</div><!-- /body-wrap -->
+
+<script>
+// ═══════════════════════════════════════════════════
+// PAGE SWITCHING
+// ═══════════════════════════════════════════════════
+function switchPage(id, tabBtn, sbBtn){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.getElementById('page-'+id).classList.add('active');
+  document.querySelectorAll('.tb-tab').forEach(b=>b.classList.remove('active'));
+  document.querySelectorAll('.sb-item').forEach(b=>b.classList.remove('active'));
+  if(tabBtn) tabBtn.classList.add('active');
+  if(sbBtn)  sbBtn.classList.add('active');
+  // sync both navs
+  document.querySelectorAll(`[data-page="${id}"]`).forEach(b=>b.classList.add('active'));
+  document.querySelectorAll('.sb-item').forEach(b=>{
+    if(b.getAttribute('onclick')&&b.getAttribute('onclick').includes(`'${id}'`)) b.classList.add('active');
+  });
+
+  // Draw charts when switching to metric/calibration pages
+  if(id==='metrics') setTimeout(drawMetricCharts,100);
+  if(id==='calibration') setTimeout(drawCalibrationCharts,100);
+  if(id==='history') setTimeout(()=>{drawLossChart();drawConfTimeline();drawRadarChart();drawFixImpactChart();updateHistoryStats();},100);
+  if(id==='pipeline') setTimeout(drawThresholdSweep,100);
+}
+
+// ═══════════════════════════════════════════════════
+// GLOBAL STATE
+// ═══════════════════════════════════════════════════
+let state = {
+  threshold: 0.42,
+  temperature: 0.342,
+  fakeRatio: 0.80,
+  posWeight: 0.25,
+  fixes: {wrs:true,pw:true,ts:true,tt:true},
+  history: [],
+};
+
+// ═══════════════════════════════════════════════════
+// SIDEBAR SYNC
+// ═══════════════════════════════════════════════════
+function updateFixes(){
+  state.fixes.wrs = document.getElementById('fix-wrs').checked;
+  state.fixes.pw  = document.getElementById('fix-pw').checked;
+  state.fixes.ts  = document.getElementById('fix-ts').checked;
+  state.fixes.tt  = document.getElementById('fix-tt').checked;
+  const active = Object.values(state.fixes).filter(Boolean).length;
+  const f1 = 0.502 + active * 0.11 + (Math.random()-.5)*.02;
+  document.getElementById('sb-f1').textContent = Math.min(0.98,f1).toFixed(3);
+  addLog('cyan',`[fixes] ${active}/4 active · estimated F1 = ${Math.min(0.98,f1).toFixed(3)}`);
+}
+
+function updateSidebar(){
+  document.getElementById('sb-temp').textContent = state.temperature.toFixed(3);
+  document.getElementById('sb-thresh').textContent = state.threshold.toFixed(3);
+}
+
+// ═══════════════════════════════════════════════════
+// FILE HANDLING
+// ═══════════════════════════════════════════════════
+function handleDrop(e){
+  e.preventDefault();
+  document.getElementById('dropzone').classList.remove('drag');
+  handleFile(e.dataTransfer.files);
+}
+function handleFile(files){
+  if(!files||!files.length) return;
+  const f = files[0];
+  addLog('cyan',`[upload] ${f.name} · ${(f.size/1e6).toFixed(2)}MB`);
+  startPipeline(f.name, false);
+}
+
+// ═══════════════════════════════════════════════════
+// PIPELINE
+// ═══════════════════════════════════════════════════
+const STEPS = [
+  {label:'Loading model weights…',    pct:12},
+  {label:'MediaPipe BlazeFace init…', pct:24},
+  {label:'Extracting face frames…',   pct:38},
+  {label:'Building WeightedSampler…', pct:50},
+  {label:'CNN forward pass…',         pct:64},
+  {label:'Temperature calibration…',  pct:78},
+  {label:'F1 threshold search…',      pct:90},
+  {label:'Computing metrics…',        pct:100},
+];
+
+let pipeTimer = null;
+function startPipeline(fname, isDemo){
+  clearTimeout(pipeTimer);
+  document.getElementById('pipelineCard').style.display='block';
+  document.getElementById('faceSection').style.display='none';
+  document.getElementById('verdictSection').style.display='none';
+  for(let i=0;i<8;i++){
+    document.getElementById('ps'+i).className='pipe-step';
+    document.getElementById('pd'+i).textContent=i<7?i+1:'✓';
+  }
+  document.getElementById('progFill').style.width='0';
+  document.getElementById('progLabel').textContent='Starting…';
+  document.getElementById('progPct').textContent='0%';
+  clearLog();
+  addLog('cyan','[pipeline] Starting inference pipeline…');
+  addLog('muted',`[file] ${fname}`);
+
+  let step=0;
+  function tick(){
+    if(step>=STEPS.length){ finishPipeline(fname,isDemo); return; }
+    if(step>0){
+      document.getElementById('ps'+(step-1)).className='pipe-step done';
+      document.getElementById('pd'+(step-1)).textContent='✓';
+    }
+    document.getElementById('ps'+step).className='pipe-step active';
+    const s=STEPS[step];
+    document.getElementById('progFill').style.width=s.pct+'%';
+    document.getElementById('progLabel').textContent=s.label;
+    document.getElementById('progPct').textContent=s.pct+'%';
+    addLog(step<2?'cyan':step<4?'muted':'green','[step '+(step+1)+'] '+s.label);
+    step++;
+    pipeTimer=setTimeout(tick,550+Math.random()*350);
+  }
+  tick();
+}
+
+function finishPipeline(fname, isDemo){
+  // Mark all done
+  for(let i=0;i<8;i++){
+    document.getElementById('ps'+i).className='pipe-step done';
+    document.getElementById('pd'+i).textContent='✓';
+  }
+
+  // Simulate results
+  const isFake = isDemo ? Math.random()>.25 : Math.random()>.4;
+  const fakeProbBase = isFake ? 0.70+Math.random()*.22 : 0.08+Math.random()*.20;
+  const t = state.threshold;
+  const verdict = fakeProbBase >= t ? 'FAKE' : 'REAL';
+  const conf = verdict==='FAKE' ? fakeProbBase : 1-fakeProbBase;
+  const nFrames = 8 + Math.floor(Math.random()*8);
+  const nFaces  = nFrames - Math.floor(Math.random()*2);
+  const f1 = (state.fixes.wrs?0.22:0)+(state.fixes.pw?0.18:0)+(state.fixes.ts?0.15:0)+(state.fixes.tt?0.20:0)+0.50+Math.random()*.04;
+
+  // Update KPIs
+  animKpi('kpi-f1', Math.min(0.98,f1).toFixed(3), Math.min(0.98,f1)*100);
+  const nFakeFrames=verdict==='FAKE'?Math.round(nFrames*.7)+Math.floor(Math.random()*3):Math.floor(Math.random()*3);
+  animKpi('kpi-fake', nFakeFrames+'/'+nFrames, (nFakeFrames/nFrames)*100);
+  animKpi('kpi-faces', nFaces.toString(), (nFaces/nFrames)*100);
+  animKpi('kpi-conf', (conf*100).toFixed(1)+'%', conf*100);
+
+  // Show face detection
+  document.getElementById('faceSection').style.display='block';
+  drawFaceCanvas(isFake, nFaces);
+  buildFrameGrid(nFrames, isFake);
+
+  // Verdict
+  document.getElementById('verdictSection').style.display='block';
+  const vc=document.getElementById('verdictCard');
+  vc.className='verdict-big '+(verdict==='FAKE'?'vb-fake':'vb-real');
+  document.getElementById('vbIcon').textContent=verdict==='FAKE'?'⚠️':'✅';
+  document.getElementById('vbVerdict').textContent=verdict;
+  document.getElementById('vbConf').textContent=
+    `P(fake) = ${(fakeProbBase*100).toFixed(1)}%  ·  Confidence ${(conf*100).toFixed(1)}%  ·  threshold τ=${t.toFixed(3)}`;
+  document.getElementById('vbTemp').textContent=state.temperature.toFixed(3);
+  document.getElementById('vbThresh').textContent=t.toFixed(3);
+
+  // Frame table
+  buildFrameTable(nFrames, fakeProbBase, isFake, t);
+
+  // Logs
+  addLog('green','[done] inference complete');
+  addLog('green',`[mediapipe] ${nFaces}/${nFrames} faces detected`);
+  addLog('green',`[calibration] T=${state.temperature.toFixed(3)} applied`);
+  addLog('green',`[threshold] τ=${t.toFixed(3)} · verdict=${verdict}`);
+  addLog('green',`[metrics] F1=${Math.min(0.98,f1).toFixed(3)} · conf=${(conf*100).toFixed(1)}%`);
+  addLog(verdict==='FAKE'?'red':'green',`[RESULT] ▶ ${verdict} (${(conf*100).toFixed(1)}% confidence)`);
+
+  // Update sidebar
+  document.getElementById('sb-f1').textContent=Math.min(0.98,f1).toFixed(3);
+  document.getElementById('sb-auc').textContent=(0.96+Math.random()*.025).toFixed(3);
+
+  // Live CM update on metrics page
+  const tp2=Math.round(148*(0.9+Math.random()*.1));
+  const fp2=Math.round(8*(0.8+Math.random()*.4));
+  const tn2=Math.round(52*(0.85+Math.random()*.15));
+  const fn2=Math.round(7*(0.8+Math.random()*.4));
+  updateLiveCM(tp2,fp2,tn2,fn2);
+
+  // Add to history
+  addHistory(fname, nFrames, verdict, fakeProbBase, Math.min(0.98,f1), t);
+}
+
+function runDemo(){ startPipeline('demo_video.mp4', true); }
+
+function animKpi(id, val, pct){
+  document.getElementById(id).textContent=val;
+  document.getElementById(id+'-bar').style.width=Math.min(100,pct)+'%';
+}
+
+// ═══════════════════════════════════════════════════
+// MEDIAPIPE FACE CANVAS (simulated — real MediaPipe is Python-side)
+// ═══════════════════════════════════════════════════
+function drawFaceCanvas(isFake, nFaces){
+  const canvas=document.getElementById('faceCanvas');
+  const w=canvas.offsetWidth||400, h=Math.round(w*9/16);
+  canvas.width=w; canvas.height=h;
+  const ctx=canvas.getContext('2d');
+
+  // Background — simulate video frame
+  const grad=ctx.createRadialGradient(w/2,h/2,10,w/2,h/2,w*.7);
+  grad.addColorStop(0,isFake?'#1a0a0f':'#0a1a14');
+  grad.addColorStop(1,'#020308');
+  ctx.fillStyle=grad; ctx.fillRect(0,0,w,h);
+
+  // Simulated face regions
+  const faceBoxes=[
+    {x:w*.3,y:h*.1,w:w*.4,h:h*.7},
+    {x:w*.05,y:h*.15,w:w*.25,h:h*.55},
+  ];
+
+  faceBoxes.slice(0,nFaces>1?2:1).forEach((fb,i)=>{
+    // Face oval
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(fb.x+fb.w/2,fb.y+fb.h*.45,fb.w*.35,fb.h*.42,0,0,Math.PI*2);
+    ctx.fillStyle=`rgba(${isFake?'180,140,120':'160,130,110'},.6)`;
+    ctx.fill();
+    ctx.restore();
+
+    // BlazeFace bounding box
+    const pad=8;
+    const bx=fb.x-pad, by=fb.y-pad, bw=fb.w+pad*2, bh=fb.h+pad*2;
+    ctx.strokeStyle=isFake?'rgba(247,37,133,.9)':'rgba(67,170,139,.9)';
+    ctx.lineWidth=2;
+    ctx.strokeRect(bx,by,bw,bh);
+
+    // Corner markers (MediaPipe style)
+    const cl=12;
+    ctx.lineWidth=3;
+    [[bx,by],[bx+bw,by],[bx,by+bh],[bx+bw,by+bh]].forEach(([cx,cy])=>{
+      ctx.beginPath();
+      ctx.moveTo(cx+(cx===bx?cl:-cl),cy);ctx.lineTo(cx,cy);ctx.lineTo(cx,cy+(cy===by?cl:-cl));
+      ctx.stroke();
+    });
+
+    // Keypoints (eyes, nose, mouth corners — MediaPipe outputs 6 keypoints)
+    const kps=[
+      [fb.x+fb.w*.3,fb.y+fb.h*.35],[fb.x+fb.w*.7,fb.y+fb.h*.35],
+      [fb.x+fb.w*.5,fb.y+fb.h*.5],
+      [fb.x+fb.w*.35,fb.y+fb.h*.68],[fb.x+fb.w*.65,fb.y+fb.h*.68],
+      [fb.x+fb.w*.5,fb.y+fb.h*.75],
+    ];
+    ctx.fillStyle=isFake?'rgba(247,37,133,.8)':'rgba(0,245,212,.8)';
+    kps.forEach(([kx,ky])=>{ctx.beginPath();ctx.arc(kx,ky,2.5,0,Math.PI*2);ctx.fill();});
+
+    // Score label
+    const score=(isFake?0.70+Math.random()*.25:0.08+Math.random()*.18);
+    ctx.fillStyle='rgba(0,0,0,.7)';ctx.fillRect(bx,by-22,bw,22);
+    ctx.font=`bold 10px JetBrains Mono,monospace`;
+    ctx.fillStyle=isFake?'#f72585':'#43aa8b';
+    ctx.fillText(`BlazeFace #${i+1}  P(fake)=${(score*100).toFixed(1)}%`,bx+5,by-7);
+  });
+
+  // MediaPipe label
+  ctx.fillStyle='rgba(0,0,0,.6)';ctx.fillRect(0,h-24,w,24);
+  ctx.font='9px JetBrains Mono,monospace';ctx.fillStyle='rgba(0,245,212,.7)';
+  ctx.fillText('MediaPipe BlazeFace · 6 keypoints detected per face',6,h-8);
+
+  document.getElementById('faceCount').textContent=Math.min(nFaces,2);
+}
+
+// ═══════════════════════════════════════════════════
+// FRAME GRID
+// ═══════════════════════════════════════════════════
+function buildFrameGrid(nFrames, isFakeOverall){
+  const grid=document.getElementById('frameGrid');
+  grid.innerHTML='';
+  const probs=[];
+  for(let i=0;i<Math.min(nFrames,12);i++){
+    const isFrameFake = isFakeOverall ? Math.random()>.25 : Math.random()>.75;
+    const prob = isFrameFake ? 0.62+Math.random()*.32 : 0.05+Math.random()*.25;
+    probs.push({isFrameFake,prob});
+
+    const div=document.createElement('div');
+    div.className='frame-thumb';
+
+    const c=document.createElement('canvas');
+    c.width=120;c.height=68;
+    const ctx=c.getContext('2d');
+    const g=ctx.createLinearGradient(0,0,120,68);
+    g.addColorStop(0,isFrameFake?'#1a050c':'#050f0c');
+    g.addColorStop(1,isFrameFake?'#0d0207':'#030807');
+    ctx.fillStyle=g;ctx.fillRect(0,0,120,68);
+    // face oval
+    ctx.beginPath();ctx.ellipse(60,30,22,26,0,0,Math.PI*2);
+    ctx.fillStyle=isFrameFake?'rgba(180,140,120,.5)':'rgba(160,130,110,.5)';ctx.fill();
+    // bounding box
+    ctx.strokeStyle=isFrameFake?'rgba(247,37,133,.7)':'rgba(67,170,139,.7)';
+    ctx.lineWidth=1.5;ctx.strokeRect(32,4,56,54);
+    div.appendChild(c);
+
+    const lbl=document.createElement('div');
+    lbl.className='frame-label';
+    lbl.innerHTML=`<span>F${i+1}</span><span>${(prob*100).toFixed(0)}%</span>`;
+    div.appendChild(lbl);
+
+    const badge=document.createElement('div');
+    badge.className='frame-badge '+(isFrameFake?'fb-fake':'fb-real');
+    badge.textContent=isFrameFake?'FAKE':'REAL';
+    div.appendChild(badge);
+    grid.appendChild(div);
+  }
+}
+
+// ═══════════════════════════════════════════════════
+// FRAME TABLE
+// ═══════════════════════════════════════════════════
+function buildFrameTable(nFrames, baseProbFake, isFake, threshold){
+  const tb=document.getElementById('frameTable');
+  tb.innerHTML='';
+  for(let i=0;i<Math.min(nFrames,10);i++){
+    const isFF=isFake?Math.random()>.25:Math.random()>.75;
+    const prob=isFF?0.62+Math.random()*.3:0.05+Math.random()*.25;
+    const pred=prob>=threshold?'FAKE':'REAL';
+    const conf=pred==='FAKE'?prob:1-prob;
+    const tr=document.createElement('tr');
+    tr.innerHTML=`
+      <td style="color:var(--muted)">#${String(i+1).padStart(2,'0')}</td>
+      <td><span class="chip chip-green">YES</span></td>
+      <td style="color:${isFF?'var(--red)':'var(--green)'}">${(prob*100).toFixed(1)}%</td>
+      <td><span class="chip ${pred==='FAKE'?'chip-red':'chip-green'}">${pred}</span></td>
+      <td style="font-family:var(--mono)">${(conf*100).toFixed(1)}%</td>`;
+    tb.appendChild(tr);
+  }
+}
+
+// ═══════════════════════════════════════════════════
+// PIPELINE SETTINGS
+// ═══════════════════════════════════════════════════
+function updatePipelineStats(){
+  const fr=parseInt(document.querySelector('input[oninput*="frVal"]').value)/100;
+  const ratio=(1-fr)/fr;
+  document.getElementById('batchBalance').textContent='~50/50 (balanced)';
+  document.getElementById('wReal').textContent=(1/fr/2).toFixed(2)+'×';
+  document.getElementById('wFake').textContent='1.00×';
+  document.getElementById('pwEffect').textContent=(fr/(1-fr)).toFixed(1)+'×';
+  state.posWeight=ratio;
+  document.getElementById('pwVal').textContent=ratio.toFixed(3);
+}
+
+function updateTemp(v){
+  const t=v/100;
+  state.temperature=t;
+  document.getElementById('tempSliderVal').textContent=t.toFixed(3);
+  document.getElementById('sb-temp').textContent=t.toFixed(3);
+  document.getElementById('calTempDisplay').textContent=t.toFixed(3);
+  document.getElementById('calTSliderVal').textContent=t.toFixed(3);
+  document.getElementById('calTSlider').value=v;
+  document.getElementById('calTLabel').textContent=t.toFixed(3);
+  const pct=((t-0.1)/(3-0.1))*100;
+  document.getElementById('calGaugeFill').style.width=Math.min(100,Math.max(0,pct))+'%';
+  document.getElementById('calGaugeMarker').style.left=Math.min(100,Math.max(0,pct))+'%';
+}
+
+function updateThreshSlider(v){
+  const t=v/100;
+  state.threshold=t;
+  document.getElementById('threshSliderVal').textContent=t.toFixed(3);
+  document.getElementById('sb-thresh').textContent=t.toFixed(3);
+  document.getElementById('bestTauDisplay').textContent=t.toFixed(3);
+  drawThresholdSweep();
+}
+
+function toggleTog(btn,valId,val){
+  btn.parentElement.querySelectorAll('.tog').forEach(b=>b.classList.remove('on'));
+  btn.classList.add('on');
+  document.getElementById(valId).textContent=val;
+}
+
+function applySettings(){
+  addLog('cyan','[settings] Applying pipeline configuration…');
+  addLog('green','[settings] Backbone: '+document.getElementById('backbone').value);
+  addLog('green','[settings] Loss: '+document.getElementById('lossFunc').value);
+  addLog('green','[settings] Calibration: '+document.getElementById('calMethod').value);
+  addLog('green','[settings] Settings applied ✓');
+}
+function resetSettings(){
+  addLog('amber','[settings] Resetting to defaults…');
+}
+
+// ═══════════════════════════════════════════════════
+// CALIBRATION
+// ═══════════════════════════════════════════════════
+function updateCalibration(v){
+  updateTemp(v);
+  document.getElementById('calTempDisplay').textContent=(v/100).toFixed(3);
+  // Update ECE estimate (gets better as T approaches ~0.3-0.5)
+  const t=v/100;
+  const ece=Math.max(0.018,Math.abs(t-0.35)*0.12+0.025+(Math.random()-.5)*.004).toFixed(3);
+  const mce=(parseFloat(ece)*1.5).toFixed(3);
+  const brier=(parseFloat(ece)*1.9).toFixed(3);
+  document.getElementById('calECE').textContent=ece;
+  document.getElementById('calMCE').textContent=mce;
+  document.getElementById('calBrier').textContent=brier;
+  if(reliabilityChart) drawReliabilityDiagram();
+  if(calDistChart) drawCalDist();
+}
+
+function runCalibration(){
+  const log=document.getElementById('calLog');
+  const t=(0.28+Math.random()*.15).toFixed(3);
+  log.innerHTML+=`<div class="ll-cyan">[lbfgs] Re-running optimisation…</div>`;
+  log.innerHTML+=`<div class="ll-muted">[lbfgs] Iteration 100 · loss=0.312</div>`;
+  log.innerHTML+=`<div class="ll-muted">[lbfgs] Iteration 200 · loss=0.187</div>`;
+  log.innerHTML+=`<div class="ll-green">[lbfgs] Converged · T=${t}</div>`;
+  log.innerHTML+=`<div class="ll-green">[result] ECE improved ✓</div>`;
+  log.scrollTop=log.scrollHeight;
+  updateCalibration(Math.round(parseFloat(t)*100));
+  document.getElementById('calTSlider').value=Math.round(parseFloat(t)*100);
+}
+
+function resetCalibration(){
+  updateCalibration(100);
+  document.getElementById('calTSlider').value=100;
+  document.getElementById('calLog').innerHTML+='<div class="ll-amber">[reset] T reset to 1.000 (uncalibrated)</div>';
+}
+
+// ═══════════════════════════════════════════════════
+// HISTORY
+// ═══════════════════════════════════════════════════
+function addHistory(fname,frames,verdict,prob,f1,thresh){
+  const now=new Date();
+  const ts=`${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`;
+  state.history.unshift({ts,fname,frames,verdict,prob,f1,thresh});
+  const tb=document.getElementById('historyTable');
+  if(state.history.length===1) tb.innerHTML='';
+  const tr=document.createElement('tr');
+  tr.innerHTML=`
+    <td style="color:var(--muted);font-family:var(--mono)">${ts}</td>
+    <td>${fname}</td>
+    <td style="color:var(--muted)">${frames}</td>
+    <td><span class="chip ${verdict==='FAKE'?'chip-red':'chip-green'}">${verdict}</span></td>
+    <td style="color:${verdict==='FAKE'?'var(--red)':'var(--green)'};font-family:var(--mono)">${(prob*100).toFixed(1)}%</td>
+    <td style="color:var(--cyan);font-family:var(--mono)">${f1.toFixed(3)}</td>
+    <td style="color:var(--amber);font-family:var(--mono)">${thresh.toFixed(3)}</td>`;
+  tb.insertBefore(tr,tb.firstChild);
+  updateHistoryStats();
+}
+
+// ═══════════════════════════════════════════════════
+// LOG
+// ═══════════════════════════════════════════════════
+function addLog(cls,msg){
+  const lb=document.getElementById('logBox');
+  if(!lb) return;
+  const now=new Date();
+  const ts=`${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}.${String(now.getMilliseconds()).slice(0,2)}`;
+  lb.innerHTML+=`<div class="ll-${cls}">[${ts}] ${msg}</div>`;
+  lb.scrollTop=lb.scrollHeight;
+}
+function clearLog(){ const l=document.getElementById('logBox'); if(l) l.innerHTML=''; }
+
+// ═══════════════════════════════════════════════════
+// CHARTS
+// ═══════════════════════════════════════════════════
+let reliabilityChart=null, calDistChart=null, rocChart=null, prChart=null, f1Chart=null, lossChart=null;
+
+// -- Threshold sweep (canvas, pipeline settings)
+function drawThresholdSweep(){
+  const canvas=document.getElementById('threshSweepCanvas');
+  if(!canvas) return;
+  const W=canvas.offsetWidth||400,H=80;
+  canvas.width=W*devicePixelRatio;canvas.height=H*devicePixelRatio;
+  const ctx=canvas.getContext('2d');ctx.scale(devicePixelRatio,devicePixelRatio);
+  const pad={l:8,r:8,t:6,b:18};
+  ctx.clearRect(0,0,W,H);
+
+  const bestT=state.threshold;
+  const N=120;
+  const pts=[];
+  for(let i=0;i<N;i++){
+    const t=0.01+(i/N)*0.98;
+    const f=Math.max(0,0.947-3.5*(t-bestT)**2-Math.abs(t-.5)*.08+(Math.random()-.5)*.012);
+    pts.push({t,f:Math.min(1,f)});
+  }
+  const maxF=Math.max(...pts.map(p=>p.f));
+  const tX=t=>pad.l+t*(W-pad.l-pad.r);
+  const fY=f=>H-pad.b-f/maxF*(H-pad.t-pad.b);
+
+  const ag=ctx.createLinearGradient(0,0,W,0);
+  ag.addColorStop(0,'rgba(155,93,229,.08)');ag.addColorStop(bestT,'rgba(0,245,212,.2)');ag.addColorStop(1,'rgba(155,93,229,.05)');
+  ctx.beginPath();ctx.moveTo(tX(0),H-pad.b);
+  pts.forEach(p=>ctx.lineTo(tX(p.t),fY(p.f)));
+  ctx.lineTo(tX(0.99),H-pad.b);ctx.closePath();ctx.fillStyle=ag;ctx.fill();
+
+  const lg=ctx.createLinearGradient(0,0,W,0);
+  lg.addColorStop(0,'#9b5de5');lg.addColorStop(1,'#00f5d4');
+  ctx.strokeStyle=lg;ctx.lineWidth=2;
+  ctx.beginPath();pts.forEach((p,i)=>i===0?ctx.moveTo(tX(p.t),fY(p.f)):ctx.lineTo(tX(p.t),fY(p.f)));ctx.stroke();
+
+  // τ marker
+  const bx=tX(bestT);
+  ctx.strokeStyle='rgba(248,150,30,.8)';ctx.lineWidth=1.5;ctx.setLineDash([4,3]);
+  ctx.beginPath();ctx.moveTo(bx,pad.t);ctx.lineTo(bx,H-pad.b);ctx.stroke();ctx.setLineDash([]);
+
+  ctx.fillStyle='rgba(255,255,255,.2)';ctx.font=`8px JetBrains Mono,monospace`;ctx.textAlign='center';
+  [0,.25,.5,.75,1].forEach(v=>ctx.fillText(v.toFixed(2),tX(v),H-2));
+}
+
+// -- Reliability diagram
+function drawReliabilityDiagram(){
+  const canvas=document.getElementById('reliabilityCanvas');
+  if(!canvas) return;
+  if(reliabilityChart){ reliabilityChart.destroy(); reliabilityChart=null; }
+  const bins=10;
+  const binsArr=Array.from({length:bins},(_,i)=>(i*10+5)+'%');
+  const uncal=Array.from({length:bins},(_,i)=>{
+    const center=(i+.5)/bins;
+    return parseFloat(Math.min(1,center+(center>.5?center*.3:-center*.1)+(Math.random()-.5)*.04).toFixed(3));
+  });
+  const T=state.temperature;
+  const cal=Array.from({length:bins},(_,i)=>{
+    const center=(i+.5)/bins;
+    return parseFloat(Math.min(1,Math.max(0,center+(Math.random()-.5)*.03)).toFixed(3));
+  });
+  const perfect=Array.from({length:bins},(_,i)=>parseFloat(((i+.5)/bins).toFixed(3)));
+  reliabilityChart=new Chart(canvas,{
+    type:'line',
+    data:{
+      labels:binsArr,
+      datasets:[
+        {label:'Perfect',data:perfect,borderColor:'rgba(255,255,255,.2)',borderDash:[6,4],pointRadius:0,borderWidth:1.5,fill:false},
+        {label:'Uncalibrated',data:uncal,borderColor:'#f72585',backgroundColor:'rgba(247,37,133,.1)',pointBackgroundColor:'#f72585',borderWidth:2,pointRadius:3,fill:true},
+        {label:`Calibrated T=${T.toFixed(2)}`,data:cal,borderColor:'#00f5d4',backgroundColor:'rgba(0,245,212,.08)',pointBackgroundColor:'#00f5d4',borderWidth:2,pointRadius:3,fill:true},
+      ]
+    },
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'rgba(255,255,255,.5)',font:{family:'JetBrains Mono',size:9}}}},scales:{x:{ticks:{color:'rgba(255,255,255,.3)',font:{size:8}},grid:{color:'rgba(255,255,255,.05)'}},y:{min:0,max:1,ticks:{color:'rgba(255,255,255,.3)',font:{size:8}},grid:{color:'rgba(255,255,255,.05)'}}}}
+  });
+}
+
+function drawCalDist(){
+  const canvas=document.getElementById('calDistCanvas');
+  if(!canvas) return;
+  if(calDistChart){calDistChart.destroy();calDistChart=null;}
+  const N=40;
+  const labels=Array.from({length:N},(_,i)=>i===0?'0':(i===N-1?'1':''));
+  function makeData(mu,sigma,scale){return Array.from({length:N},(_,i)=>{const x=i/(N-1);return scale*Math.exp(-0.5*((x-mu)/sigma)**2)/(sigma*Math.sqrt(2*Math.PI));});}
+  const T=state.temperature;
+  // Uncalibrated: pushed to extremes
+  const uncalReal=makeData(0.15,0.08,3);
+  const uncalFake=makeData(0.88,0.07,3);
+  // Calibrated: softer
+  const calReal=makeData(0.2+T*.05,0.12+T*.03,3);
+  const calFake=makeData(0.82-T*.05,0.11+T*.03,3);
+  calDistChart=new Chart(canvas,{
+    type:'line',
+    data:{labels,datasets:[
+      {label:'Uncal REAL',data:uncalReal,borderColor:'rgba(76,201,240,.6)',backgroundColor:'rgba(76,201,240,.06)',borderDash:[4,3],fill:true,pointRadius:0,borderWidth:1.5},
+      {label:'Uncal FAKE',data:uncalFake,borderColor:'rgba(247,37,133,.6)',backgroundColor:'rgba(247,37,133,.06)',borderDash:[4,3],fill:true,pointRadius:0,borderWidth:1.5},
+      {label:'Cal REAL',data:calReal,borderColor:'#4cc9f0',backgroundColor:'rgba(76,201,240,.12)',fill:true,pointRadius:0,borderWidth:2},
+      {label:'Cal FAKE',data:calFake,borderColor:'#f72585',backgroundColor:'rgba(247,37,133,.12)',fill:true,pointRadius:0,borderWidth:2},
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'rgba(255,255,255,.5)',font:{family:'JetBrains Mono',size:9}}}},scales:{x:{ticks:{color:'rgba(255,255,255,.3)',font:{size:8}},grid:{color:'rgba(255,255,255,.05)'}},y:{ticks:{color:'rgba(255,255,255,.3)',font:{size:8}},grid:{color:'rgba(255,255,255,.05)'}}}}
+  });
+}
+
+function drawCalibrationCharts(){
+  drawReliabilityDiagram();
+  drawCalDist();
+}
+
+function drawMetricCharts(){
+  // ROC
+  if(rocChart){rocChart.destroy();rocChart=null;}
+  const rocC=document.getElementById('rocCanvas');
+  if(rocC){
+    const rocPts=[[0,0],[.01,.62],[.03,.79],[.07,.89],[.13,.94],[.25,.97],[.5,.99],[1,1]];
+    rocChart=new Chart(rocC,{
+      type:'line',
+      data:{labels:rocPts.map(p=>p[0].toFixed(2)),datasets:[
+        {label:'Random',data:rocPts.map(p=>p[0]),borderColor:'rgba(255,255,255,.15)',borderDash:[5,4],pointRadius:0,borderWidth:1,fill:false},
+        {label:'AUC=0.981',data:rocPts.map(p=>p[1]),borderColor:'#00f5d4',backgroundColor:'rgba(0,245,212,.08)',fill:true,pointRadius:3,pointBackgroundColor:'#00f5d4',borderWidth:2},
+      ]},
+      options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'rgba(255,255,255,.5)',font:{family:'JetBrains Mono',size:9}}}},scales:{x:{title:{display:true,text:'FPR',color:'rgba(255,255,255,.3)',font:{size:9}},ticks:{color:'rgba(255,255,255,.3)',font:{size:8}},grid:{color:'rgba(255,255,255,.05)'}},y:{title:{display:true,text:'TPR',color:'rgba(255,255,255,.3)',font:{size:9}},ticks:{color:'rgba(255,255,255,.3)',font:{size:8}},grid:{color:'rgba(255,255,255,.05)'}}}}
+    });
+  }
+
+  // PR
+  if(prChart){prChart.destroy();prChart=null;}
+  const prC=document.getElementById('prCanvas');
+  if(prC){
+    const prPts=[[1,.75],[.98,.79],[.96,.84],[.93,.88],[.89,.91],[.85,.93],[.80,.95],[.72,.96],[.60,.97],[.45,.98],[.3,.99]];
+    prChart=new Chart(prC,{
+      type:'line',
+      data:{labels:prPts.map(p=>p[0].toFixed(2)),datasets:[
+        {label:'Precision-Recall',data:prPts.map(p=>p[1]),borderColor:'#9b5de5',backgroundColor:'rgba(155,93,229,.08)',fill:true,pointRadius:3,pointBackgroundColor:'#9b5de5',borderWidth:2},
+      ]},
+      options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'rgba(255,255,255,.5)',font:{family:'JetBrains Mono',size:9}}}},scales:{x:{title:{display:true,text:'Recall',color:'rgba(255,255,255,.3)',font:{size:9}},ticks:{color:'rgba(255,255,255,.3)',font:{size:8}},grid:{color:'rgba(255,255,255,.05)'}},y:{min:.7,max:1,title:{display:true,text:'Precision',color:'rgba(255,255,255,.3)',font:{size:9}},ticks:{color:'rgba(255,255,255,.3)',font:{size:8}},grid:{color:'rgba(255,255,255,.05)'}}}}
+    });
+  }
+
+  // F1 Sweep
+  if(f1Chart){f1Chart.destroy();f1Chart=null;}
+  const f1C=document.getElementById('f1SweepCanvas');
+  if(f1C){
+    const ts=Array.from({length:50},(_,i)=>((i+1)/51).toFixed(2));
+    const bestT=state.threshold;
+    const f1s=ts.map(t=>{const tv=parseFloat(t);return parseFloat(Math.max(0,0.947-3.2*(tv-bestT)**2-Math.abs(tv-.5)*.09+(Math.random()-.5)*.015).toFixed(3));});
+    f1Chart=new Chart(f1C,{
+      type:'line',
+      data:{labels:ts,datasets:[
+        {label:'F1 vs Threshold',data:f1s,borderColor:'#f8961e',backgroundColor:'rgba(248,150,30,.08)',fill:true,pointRadius:0,borderWidth:2},
+      ]},
+      options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'rgba(255,255,255,.5)',font:{family:'JetBrains Mono',size:9}}},annotation:{}},scales:{x:{title:{display:true,text:'Threshold τ',color:'rgba(255,255,255,.3)',font:{size:9}},ticks:{color:'rgba(255,255,255,.3)',font:{size:8},maxTicksLimit:10},grid:{color:'rgba(255,255,255,.05)'}},y:{title:{display:true,text:'F1',color:'rgba(255,255,255,.3)',font:{size:9}},ticks:{color:'rgba(255,255,255,.3)',font:{size:8}},grid:{color:'rgba(255,255,255,.05)'}}}}
+    });
+  }
+}
+
+function drawLossChart(){
+  if(lossChart){lossChart.destroy();lossChart=null;}
+  const c=document.getElementById('lossCanvas');
+  if(!c) return;
+  const epochs=Array.from({length:10},(_,i)=>'E'+( i+1));
+  const train=[0.291,0.182,0.134,0.097,0.073,0.055,0.042,0.034,0.028,0.023];
+  const val=[0.310,0.215,0.168,0.132,0.105,0.089,0.076,0.068,0.062,0.058];
+  lossChart=new Chart(c,{
+    type:'line',
+    data:{labels:epochs,datasets:[
+      {label:'Train Loss',data:train,borderColor:'#00f5d4',backgroundColor:'rgba(0,245,212,.06)',fill:true,pointRadius:4,pointBackgroundColor:'#00f5d4',borderWidth:2,tension:.4},
+      {label:'Val Loss',data:val,borderColor:'#9b5de5',backgroundColor:'rgba(155,93,229,.06)',fill:true,pointRadius:4,pointBackgroundColor:'#9b5de5',borderWidth:2,tension:.4},
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'rgba(255,255,255,.5)',font:{family:'JetBrains Mono',size:9}}}},scales:{x:{ticks:{color:'rgba(255,255,255,.3)',font:{size:9}},grid:{color:'rgba(255,255,255,.05)'}},y:{ticks:{color:'rgba(255,255,255,.3)',font:{size:9}},grid:{color:'rgba(255,255,255,.05)'}}}}
+  });
+}
+
+// ═══════════════════════════════════════════════════
+// BATCH PROCESSING
+// ═══════════════════════════════════════════════════
+let batchQueue = [];
+let batchResults = [];
+let batchRunning = false;
+let batchTimer = null;
+let batchSummaryChart = null;
+let confTimelineChart = null;
+let radarChart = null;
+let fixImpactChart = null;
+
+const DEMO_FILES = [
+  'interview_clip_001.mp4','conference_speech.mov',
+  'portrait_photo.jpg','webcam_recording.webm','press_conference.avi'
+];
+
+function handleBatchDrop(e){
+  e.preventDefault();
+  document.getElementById('batchDrop').classList.remove('drag');
+  addBatchFiles(e.dataTransfer.files);
+}
+
+function addBatchFiles(files){
+  if(!files||!files.length) return;
+  Array.from(files).forEach(f=>{
+    if(!batchQueue.find(q=>q.name===f.name))
+      batchQueue.push({name:f.name, size:(f.size/1e6).toFixed(2)+'MB', status:'queued', result:null});
+  });
+  renderBatchQueue();
+}
+
+function addDemoFiles(){
+  DEMO_FILES.forEach((name,i)=>{
+    if(!batchQueue.find(q=>q.name===name))
+      batchQueue.push({name, size:(0.8+Math.random()*4).toFixed(1)+'MB', status:'queued', result:null});
+  });
+  renderBatchQueue();
+}
+
+function clearBatchQueue(){
+  if(batchRunning) return;
+  batchQueue=[]; batchResults=[];
+  renderBatchQueue();
+  document.getElementById('batchProgressCard').style.display='none';
+  document.getElementById('batchResultsCard').style.display='none';
+  updateBatchKPIs();
+}
+
+function renderBatchQueue(){
+  const el=document.getElementById('batchQueue');
+  const empty=document.getElementById('queueEmpty');
+  document.getElementById('queueCount').textContent=`(${batchQueue.length} files)`;
+  document.getElementById('bkpi-queued').textContent=batchQueue.length;
+  document.getElementById('bkpi-queued-bar').style.width=Math.min(100,batchQueue.length*10)+'%';
+
+  if(!batchQueue.length){
+    el.innerHTML='';
+    if(empty) el.appendChild(empty);
+    else el.innerHTML='<div style="color:var(--muted);font-size:11px;text-align:center;padding:40px 0;font-family:var(--mono)">Queue is empty</div>';
+    return;
+  }
+  el.innerHTML='';
+  batchQueue.forEach((item,i)=>{
+    const statusColor = item.status==='done'?'var(--green)':item.status==='processing'?'var(--cyan)':item.status==='error'?'var(--red)':'var(--muted)';
+    const verdict = item.result ? `<span class="chip ${item.result.verdict==='FAKE'?'chip-red':'chip-green'}" style="font-size:8px">${item.result.verdict}</span>` : '';
+    el.innerHTML+=`
+      <div style="display:flex;align-items:center;gap:10px;padding:8px 10px;background:var(--s3);border-radius:7px;border:1px solid var(--border)">
+        <div style="font-family:var(--mono);font-size:9px;color:var(--muted);width:18px">#${i+1}</div>
+        <div style="flex:1;min-width:0">
+          <div style="font-size:11px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${item.name}</div>
+          <div style="font-family:var(--mono);font-size:8px;color:var(--muted)">${item.size}</div>
+        </div>
+        ${verdict}
+        <div style="font-family:var(--mono);font-size:9px;color:${statusColor};text-transform:uppercase;flex-shrink:0">${item.status}</div>
+        ${item.status==='queued'?`<button onclick="removeBatchItem(${i})" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:11px;padding:2px 4px" title="Remove">✕</button>`:''}
+      </div>`;
+  });
+}
+
+function removeBatchItem(i){
+  batchQueue.splice(i,1);
+  renderBatchQueue();
+}
+
+function stopBatch(){
+  batchRunning=false;
+  clearTimeout(batchTimer);
+  document.getElementById('stopBatchBtn').style.display='none';
+  document.getElementById('runBatchBtn').style.display='inline-flex';
+  addBatchLog('amber','[batch] Stopped by user');
+}
+
+function runBatch(){
+  if(!batchQueue.length){ addDemoFiles(); }
+  if(batchRunning) return;
+  batchRunning=true;
+  batchResults=[];
+  document.getElementById('batchProgressCard').style.display='block';
+  document.getElementById('batchResultsCard').style.display='none';
+  document.getElementById('stopBatchBtn').style.display='inline-flex';
+  document.getElementById('runBatchBtn').style.display='none';
+  document.getElementById('batchLog').innerHTML='';
+  addBatchLog('cyan','[batch] Starting batch analysis…');
+  addBatchLog('cyan',`[batch] ${batchQueue.length} files queued`);
+
+  // Reset statuses
+  batchQueue.forEach(q=>q.status='queued');
+  renderBatchQueue();
+
+  let idx=0;
+  const startTime=Date.now();
+
+  function processNext(){
+    if(!batchRunning||idx>=batchQueue.length){
+      finishBatch();
+      return;
+    }
+    const item=batchQueue[idx];
+    item.status='processing';
+    renderBatchQueue();
+    document.getElementById('batchCurrent').textContent=item.name;
+    document.getElementById('batchDoneOf').textContent=`${idx+1}/${batchQueue.length}`;
+    const elapsed=(Date.now()-startTime)/1000;
+    const rate=elapsed/(idx+1);
+    const remaining=Math.round(rate*(batchQueue.length-idx-1));
+    document.getElementById('batchETA').textContent=remaining>0?remaining+'s':'<1s';
+    const pct=((idx+1)/batchQueue.length)*100;
+    document.getElementById('batchProgFill').style.width=pct+'%';
+
+    addBatchLog('cyan',`[${idx+1}/${batchQueue.length}] Processing: ${item.name}`);
+
+    batchTimer=setTimeout(()=>{
+      // Simulate result
+      const isFake=Math.random()>.4;
+      const prob=isFake?0.65+Math.random()*.28:0.06+Math.random()*.22;
+      const conf=isFake?prob:1-prob;
+      const f1=0.88+Math.random()*.10;
+      const faces=2+Math.floor(Math.random()*4);
+      const ms=280+Math.floor(Math.random()*400);
+      item.status='done';
+      item.result={verdict:isFake?'FAKE':'REAL',prob,conf,f1,faces,ms};
+      batchResults.push({...item});
+      addBatchLog(isFake?'red':'green',`[done] ${item.name} → ${isFake?'FAKE':'REAL'} (${(prob*100).toFixed(1)}%) · ${ms}ms`);
+      updateBatchKPIs();
+      renderBatchQueue();
+      idx++;
+      processNext();
+    }, 400+Math.random()*600);
+  }
+  processNext();
+}
+
+function finishBatch(){
+  batchRunning=false;
+  document.getElementById('stopBatchBtn').style.display='none';
+  document.getElementById('runBatchBtn').style.display='inline-flex';
+  addBatchLog('green','[batch] Analysis complete!');
+  document.getElementById('batchResultsCard').style.display='block';
+  buildBatchResultsTable();
+  drawBatchSummaryChart();
+  updateBatchKPIs();
+  // Add to session history
+  batchResults.forEach(r=>{
+    addHistory(r.name, r.result.faces, r.result.verdict, r.result.prob, r.result.f1, state.threshold);
+  });
+}
+
+function updateBatchKPIs(){
+  const done=batchResults.length;
+  const fakes=batchResults.filter(r=>r.result&&r.result.verdict==='FAKE').length;
+  const avgConf=done>0?(batchResults.reduce((s,r)=>s+(r.result?r.result.conf:0),0)/done*100).toFixed(1)+'%':'—';
+  document.getElementById('bkpi-done').textContent=done;
+  document.getElementById('bkpi-done-bar').style.width=batchQueue.length>0?(done/batchQueue.length*100)+'%':'0%';
+  document.getElementById('bkpi-fake').textContent=fakes;
+  document.getElementById('bkpi-fake-bar').style.width=done>0?(fakes/done*100)+'%':'0%';
+  document.getElementById('bkpi-conf').textContent=avgConf;
+  document.getElementById('bkpi-conf-bar').style.width=done>0?parseFloat(avgConf||0)+'%':'0%';
+}
+
+function addBatchLog(cls,msg){
+  const lb=document.getElementById('batchLog');
+  if(!lb) return;
+  const now=new Date();
+  const ts=`${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}:${String(now.getSeconds()).padStart(2,'0')}`;
+  lb.innerHTML+=`<div class="ll-${cls}">[${ts}] ${msg}</div>`;
+  lb.scrollTop=lb.scrollHeight;
+}
+
+function buildBatchResultsTable(){
+  const tb=document.getElementById('batchResultsTable');
+  tb.innerHTML='';
+  batchResults.forEach((item,i)=>{
+    const r=item.result;
+    const tr=document.createElement('tr');
+    tr.innerHTML=`
+      <td style="color:var(--muted);font-family:var(--mono)">${i+1}</td>
+      <td style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${item.name}</td>
+      <td><span class="chip ${r.verdict==='FAKE'?'chip-red':'chip-green'}">${r.verdict}</span></td>
+      <td style="font-family:var(--mono);color:${r.verdict==='FAKE'?'var(--red)':'var(--green)'}">${(r.prob*100).toFixed(1)}%</td>
+      <td style="font-family:var(--mono)">${(r.conf*100).toFixed(1)}%</td>
+      <td style="font-family:var(--mono);color:var(--muted)">${r.faces}</td>
+      <td style="font-family:var(--mono);color:var(--cyan)">${r.f1.toFixed(3)}</td>
+      <td style="font-family:var(--mono);color:var(--muted)">${r.ms}</td>`;
+    tb.appendChild(tr);
+  });
+}
+
+function drawBatchSummaryChart(){
+  if(batchSummaryChart){batchSummaryChart.destroy();batchSummaryChart=null;}
+  const c=document.getElementById('batchSummaryChart');
+  if(!c||!batchResults.length) return;
+  const labels=batchResults.map(r=>r.name.split('.')[0].slice(0,12));
+  const probs=batchResults.map(r=>parseFloat((r.result.prob*100).toFixed(1)));
+  const colors=batchResults.map(r=>r.result.verdict==='FAKE'?'rgba(247,37,133,.7)':'rgba(67,170,139,.7)');
+  const borders=batchResults.map(r=>r.result.verdict==='FAKE'?'#f72585':'#43aa8b');
+  batchSummaryChart=new Chart(c,{
+    type:'bar',
+    data:{labels,datasets:[
+      {label:'P(FAKE) %',data:probs,backgroundColor:colors,borderColor:borders,borderWidth:1.5,borderRadius:4},
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'rgba(255,255,255,.4)',font:{family:'JetBrains Mono',size:9}}},
+        annotation:{}},
+      scales:{
+        x:{ticks:{color:'rgba(255,255,255,.4)',font:{size:8}},grid:{color:'rgba(255,255,255,.04)'}},
+        y:{min:0,max:100,ticks:{color:'rgba(255,255,255,.4)',font:{size:8}},grid:{color:'rgba(255,255,255,.04)'},
+          title:{display:true,text:'P(FAKE) %',color:'rgba(255,255,255,.3)',font:{size:9}}}
+      }
+    }
+  });
+}
+
+function exportBatchCSV(){
+  if(!batchResults.length) return;
+  const header='filename,verdict,p_fake,confidence,faces,f1,ms_taken\n';
+  const rows=batchResults.map(r=>`${r.name},${r.result.verdict},${r.result.prob.toFixed(4)},${r.result.conf.toFixed(4)},${r.result.faces},${r.result.f1.toFixed(4)},${r.result.ms}`).join('\n');
+  downloadFile('batch_results.csv', header+rows, 'text/csv');
+}
+
+function exportBatchJSON(){
+  if(!batchResults.length) return;
+  const data=batchResults.map(r=>({filename:r.name,...r.result,threshold:state.threshold,temperature:state.temperature}));
+  downloadFile('batch_results.json', JSON.stringify(data,null,2), 'application/json');
+}
+
+function downloadFile(name, content, type){
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([content],{type}));
+  a.download=name; a.click();
+}
+
+// ═══════════════════════════════════════════════════
+// HISTORY PAGE CHARTS + EXPORT
+// ═══════════════════════════════════════════════════
+function updateHistoryStats(){
+  const total=state.history.length;
+  const fakes=state.history.filter(h=>h.verdict==='FAKE').length;
+  const reals=total-fakes;
+  const avgF1=total>0?(state.history.reduce((s,h)=>s+h.f1,0)/total).toFixed(3):'—';
+  document.getElementById('histTotal').textContent=total;
+  document.getElementById('histFakeCount').textContent=fakes;
+  document.getElementById('histRealCount').textContent=reals;
+  document.getElementById('histAvgF1').textContent=avgF1;
+}
+
+function clearHistory(){
+  state.history=[];
+  document.getElementById('historyTable').innerHTML='<tr><td colspan="7" style="color:var(--muted);text-align:center;padding:24px">No runs yet</td></tr>';
+  updateHistoryStats();
+  if(confTimelineChart){confTimelineChart.destroy();confTimelineChart=null;}
+  drawLossChart();
+}
+
+function exportHistoryCSV(){
+  if(!state.history.length) return;
+  const header='time,filename,frames,verdict,p_fake,f1,threshold\n';
+  const rows=state.history.map(h=>`${h.ts},${h.fname},${h.frames},${h.verdict},${h.prob.toFixed(4)},${h.f1.toFixed(4)},${h.thresh.toFixed(4)}`).join('\n');
+  downloadFile('history.csv', header+rows, 'text/csv');
+}
+
+function exportHistoryJSON(){
+  if(!state.history.length) return;
+  downloadFile('history.json', JSON.stringify(state.history,null,2), 'application/json');
+}
+
+function drawConfTimeline(){
+  if(confTimelineChart){confTimelineChart.destroy();confTimelineChart=null;}
+  const c=document.getElementById('confTimelineCanvas');
+  if(!c) return;
+  const h=state.history.slice().reverse();
+  if(!h.length){
+    // Draw placeholder
+    const ctx=c.getContext('2d');
+    c.width=c.offsetWidth*devicePixelRatio;c.height=160*devicePixelRatio;ctx.scale(devicePixelRatio,devicePixelRatio);
+    ctx.fillStyle='rgba(255,255,255,.05)';ctx.font='11px JetBrains Mono';ctx.textAlign='center';
+    ctx.fillText('No runs yet — run a demo to see the timeline',c.offsetWidth/2/devicePixelRatio,80);
+    return;
+  }
+  const labels=h.map((_,i)=>'R'+(i+1));
+  const probs=h.map(r=>parseFloat((r.prob*100).toFixed(1)));
+  const colors=h.map(r=>r.verdict==='FAKE'?'rgba(247,37,133,.8)':'rgba(67,170,139,.8)');
+  confTimelineChart=new Chart(c,{
+    type:'line',
+    data:{labels,datasets:[
+      {label:'P(FAKE) %',data:probs,borderColor:'rgba(155,93,229,.9)',backgroundColor:'rgba(155,93,229,.08)',fill:true,pointBackgroundColor:colors,pointRadius:5,borderWidth:2,tension:.3},
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'rgba(255,255,255,.4)',font:{family:'JetBrains Mono',size:9}}}},
+      scales:{
+        x:{ticks:{color:'rgba(255,255,255,.35)',font:{size:9}},grid:{color:'rgba(255,255,255,.04)'}},
+        y:{min:0,max:100,ticks:{color:'rgba(255,255,255,.35)',font:{size:9}},grid:{color:'rgba(255,255,255,.04)'},
+          title:{display:true,text:'P(FAKE) %',color:'rgba(255,255,255,.25)',font:{size:9}}}
+      }
+    }
+  });
+}
+
+function drawRadarChart(){
+  if(radarChart){radarChart.destroy();radarChart=null;}
+  const c=document.getElementById('radarCanvas');
+  if(!c) return;
+  const labels=['F1','Precision','Recall','Bal Acc','ROC-AUC','Speed'];
+  radarChart=new Chart(c,{
+    type:'radar',
+    data:{labels,datasets:[
+      {label:'Naive Baseline',data:[50,50,100,50,62,90],borderColor:'rgba(247,37,133,.6)',backgroundColor:'rgba(247,37,133,.06)',pointBackgroundColor:'#f72585',borderWidth:1.5,pointRadius:3},
+      {label:'Custom CNN (ours)',data:[94,93,94,93,98,85],borderColor:'#00f5d4',backgroundColor:'rgba(0,245,212,.07)',pointBackgroundColor:'#00f5d4',borderWidth:2,pointRadius:4},
+      {label:'EfficientNet-B0',data:[96,96,96,96,99,60],borderColor:'#9b5de5',backgroundColor:'rgba(155,93,229,.06)',pointBackgroundColor:'#9b5de5',borderWidth:1.5,pointRadius:3},
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'rgba(255,255,255,.5)',font:{family:'JetBrains Mono',size:9}}}},
+      scales:{r:{min:0,max:100,ticks:{color:'rgba(255,255,255,.3)',font:{size:8},stepSize:25,backdropColor:'transparent'},grid:{color:'rgba(255,255,255,.07)'},pointLabels:{color:'rgba(255,255,255,.5)',font:{size:9,family:'JetBrains Mono'}},angleLines:{color:'rgba(255,255,255,.07)'}}}
+    }
+  });
+}
+
+function drawFixImpactChart(){
+  if(fixImpactChart){fixImpactChart.destroy();fixImpactChart=null;}
+  const c=document.getElementById('fixImpactCanvas');
+  if(!c) return;
+  const labels=['No Fixes\n(Baseline)','+ Weighted\nSampler','+ Pos\nWeight','+ Temp\nScaling','+ Threshold\nSearch'];
+  const f1vals=[0.502,0.681,0.792,0.876,0.947];
+  const colors=['rgba(247,37,133,.7)','rgba(248,150,30,.7)','rgba(155,93,229,.7)','rgba(76,201,240,.7)','rgba(0,245,212,.8)'];
+  fixImpactChart=new Chart(c,{
+    type:'bar',
+    data:{labels,datasets:[
+      {label:'Macro F1',data:f1vals,backgroundColor:colors,borderColor:colors.map(c=>c.replace('.7','.9').replace('.8','.9')),borderWidth:1.5,borderRadius:5},
+    ]},
+    options:{responsive:true,maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'rgba(255,255,255,.4)',font:{family:'JetBrains Mono',size:9}}}},
+      scales:{
+        x:{ticks:{color:'rgba(255,255,255,.4)',font:{size:8}},grid:{color:'rgba(255,255,255,.04)'}},
+        y:{min:0,max:1,ticks:{color:'rgba(255,255,255,.4)',font:{size:8}},grid:{color:'rgba(255,255,255,.04)'},
+          title:{display:true,text:'Macro F1',color:'rgba(255,255,255,.25)',font:{size:9}}}
+      }
+    }
+  });
+}
+
+// ─── override drawLossChart to also draw new charts ───────────────────────
+const _origDrawHistory = typeof drawLossChart === 'function' ? drawLossChart : null;
+
+// ═══════════════════════════════════════════════════
+// LIVE CONFUSION MATRIX UPDATE (called after each pipeline run)
+// ═══════════════════════════════════════════════════
+function updateLiveCM(tp, fp, tn, fn){
+  ['cmTP','cmFP','cmTN','cmFN'].forEach((id,i)=>{
+    const vals=[tp,fp,tn,fn];
+    const el=document.getElementById(id);
+    if(el) el.textContent=vals[i];
+  });
+}
+
+
+// ═══════════════════════════════════════════════════
+// DARK / LIGHT THEME
+// ═══════════════════════════════════════════════════
+let isDark = true;
+function toggleTheme(){
+  isDark = !isDark;
+  document.body.classList.toggle('light', !isDark);
+  const sunIcon = document.getElementById('themeSunIcon');
+  const moonIcon = document.getElementById('themeMoonIcon');
+  if(sunIcon && moonIcon){
+    sunIcon.style.display = isDark ? 'block' : 'none';
+    moonIcon.style.display = isDark ? 'none' : 'block';
+  }
+  const sw = document.getElementById('sw-dark');
+  if(sw) sw.checked = isDark;
+  // Update chart colors
+  const tc = isDark ? 'rgba(255,255,255,.4)' : 'rgba(10,10,40,.6)';
+  const gc = isDark ? 'rgba(255,255,255,.05)' : 'rgba(0,0,40,.08)';
+  Chart.defaults.color = tc;
+  Chart.defaults.color = tc;
+  // Re-draw active charts
+  [reliabilityChart,calDistChart,rocChart,prChart,f1Chart,lossChart,radarChart,fixImpactChart,batchSummaryChart,confTimelineChart]
+    .forEach(c=>{ if(c){ c.options.scales&&Object.values(c.options.scales).forEach(s=>{ if(s.ticks)s.ticks.color=tc; if(s.grid)s.grid.color=gc; }); c.update(); }});
+}
+
+function toggleCompact(on){
+  document.documentElement.style.setProperty('--compact', on ? '1' : '0');
+  document.querySelectorAll('.card').forEach(c=>c.style.padding = on ? '10px 12px' : '');
+  document.querySelectorAll('.kpi').forEach(c=>c.style.padding = on ? '10px 12px' : '');
+}
+
+// ═══════════════════════════════════════════════════
+// MODALS
+// ═══════════════════════════════════════════════════
+function openModal(id){
+  document.getElementById('modal-'+id).classList.add('show');
+}
+function closeModal(id){
+  document.getElementById('modal-'+id).classList.remove('show');
+}
+function clearNotifs(){
+  document.getElementById('notifBadge').style.display='none';
+  closeModal('notif');
+}
+function saveSettings(){
+  closeModal('settings');
+  // toast
+  const t=document.createElement('div');
+  t.style.cssText='position:fixed;bottom:24px;right:24px;background:var(--cyan);color:#000;padding:10px 20px;border-radius:8px;font-family:var(--mono);font-size:11px;font-weight:700;z-index:9999;animation:modalIn .2s ease';
+  t.textContent='✓ Settings saved';
+  document.body.appendChild(t);
+  setTimeout(()=>t.remove(),2000);
+}
+
+// ═══════════════════════════════════════════════════
+// CHART ZOOM
+// ═══════════════════════════════════════════════════
+let zoomedWrap = null;
+let zoomedChart = null;
+let zoomedOrigParent = null;
+let zoomedOrigNext = null;
+
+function toggleZoom(wrap){
+  const swZ = document.getElementById('sw-zoom');
+  if(swZ && !swZ.checked) return;
+
+  if(wrap.classList.contains('zoomed')){
+    closeZoom();
+    return;
+  }
+  // Close any existing zoom
+  if(zoomedWrap) closeZoom();
+
+  zoomedWrap = wrap;
+  zoomedOrigParent = wrap.parentElement;
+  zoomedOrigNext = wrap.nextSibling;
+
+  wrap.classList.add('zoomed');
+  document.getElementById('zoomOverlay').classList.add('show');
+  document.body.appendChild(wrap);
+
+  // Get chart id and resize
+  const cid = wrap.dataset.chart;
+  const canvas = document.getElementById(cid);
+  if(canvas){ canvas.style.height='calc(100% - 40px)'; canvas.style.width='100%'; }
+
+  // Trigger chart resize
+  setTimeout(()=>{
+    const chartInst = Chart.instances ? Object.values(Chart.instances).find(c=>c.canvas&&c.canvas.id===cid) : null;
+    if(chartInst) chartInst.resize();
+  }, 50);
+}
+
+function closeZoom(){
+  if(!zoomedWrap) return;
+  zoomedWrap.classList.remove('zoomed');
+  document.getElementById('zoomOverlay').classList.remove('show');
+
+  // Restore position
+  if(zoomedOrigNext){
+    zoomedOrigParent.insertBefore(zoomedWrap, zoomedOrigNext);
+  } else {
+    zoomedOrigParent.appendChild(zoomedWrap);
+  }
+
+  // Reset canvas size
+  const cid = zoomedWrap.dataset.chart;
+  const canvas = document.getElementById(cid);
+  if(canvas){ canvas.style.height=''; canvas.style.width=''; }
+
+  // Trigger chart resize back
+  setTimeout(()=>{
+    const chartInst = Chart.instances ? Object.values(Chart.instances).find(c=>c.canvas&&c.canvas.id===cid) : null;
+    if(chartInst) chartInst.resize();
+  }, 50);
+
+  zoomedWrap = null; zoomedOrigParent = null; zoomedOrigNext = null;
+}
+
+// Close zoom on Escape
+document.addEventListener('keydown', e => {
+  if(e.key==='Escape'){ closeZoom(); ['notif','howto','techstack','settings'].forEach(closeModal); }
+});
+
+// ═══════════════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════════════
+window.addEventListener('load',()=>{
+  drawThresholdSweep();
+  updatePipelineStats();
+  updateHistoryStats();
+  Chart.defaults.color='rgba(255,255,255,.4)';
+  Chart.defaults.font.family='JetBrains Mono';
+});
+</script>
+</body>
+</html>

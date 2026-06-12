@@ -1,0 +1,2 @@
+# SyncSentry
+Deepfake Detection System
